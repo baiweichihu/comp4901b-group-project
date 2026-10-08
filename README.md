@@ -34,12 +34,11 @@
 ├── knowledge/                     # 外部知识库（仅本机，不入库）
 ├── data/                          # 下载的原始数据与派生产物（仅本机，不入库）
 ├── refs/                          # 课程原始材料（只读）
-│   ├── COMP4901B_Course_Project_Overview.pdf
-│   └── COMP4901B_Course_Project_Overview.txt
+│   └── COMP4901B_Course_Project_Overview.pdf
 └── submit/                        # 需要提交的英文产物（需要时再建）
 ```
 
-`AGENTS.md`、`.agent/`、`knowledge/`、`data/` 与 `refs/COMP4901B_Course_Project_Overview.txt` 已加入 `.git/info/exclude`，仅本机可见，不会进入远程仓库。
+`AGENTS.md`、`.agent/`、`knowledge/` 与 `data/` 已加入 `.git/info/exclude`，仅本机可见，不会进入远程仓库。
 
 ## 文档约定
 
@@ -49,11 +48,3 @@
 - 每份明细文档开头有「**快速检查**」一节：只列已决策与未决策的条目（一条一句），不写原因。
 - 明细文档的正文**只写已决策项**（每条给出依据与影响）；未决策项一律集中在一节，按**阻塞原因**归类（卡在实测 / 卡在上游项 / 卡在规模与算力），不得当作已定。
 - 已决策项编号用 `D`，未决策项编号用 `U`，便于跨文档引用（如 `docs/data.md` U1）。
-
-## 派生文件
-
-`refs/COMP4901B_Course_Project_Overview.txt` 由课程 PDF 转出。PDF 更新后需要重新生成：
-
-```powershell
-pdftotext -layout -enc UTF-8 refs/COMP4901B_Course_Project_Overview.pdf refs/COMP4901B_Course_Project_Overview.txt
-```
