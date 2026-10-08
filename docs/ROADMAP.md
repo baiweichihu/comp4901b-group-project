@@ -1,0 +1,204 @@
+# ROADMAP —— 从 Proposal 到最终报告的实施步骤
+
+**最后更新：** 2026-10-08  
+**本文用途：** 讨论分工用的**步骤总表**。只列"要做什么、产出什么、依赖什么、卡在哪"，**不写决策依据**（依据见各明细文档），**也不指派负责人**。  
+**上位文档：** `DESIGN.md`；当前阶段的逐条待办见 `TODO.md`。
+
+---
+
+## 快速检查
+
+**本文件怎么用**
+
+- §1 是七个大块的总览表，用于切分工边界；
+- §2 逐块给出目标 / 要做的事 / 产出物 / 出口判据；块内的 bullet 是细步骤，可按 bullet 再切小工；
+- §3 是横切事项；
+- "卡在哪"一列指向具体的未决策项或未做实测；**有卡点不等于该块不能开工**。
+
+**进度（2026-10-08）**
+
+- 七个大块均未完成；
+- A（Proposal）是当前唯一带截止日期的块，截止 2026-10-09；
+- B（环境与依赖准备）与 C（数据预处理）互不依赖，可并行；
+- D 内部的两条支线（AnyJev 读取层 / Mortal 与 akochan 参照输出）互不依赖，也可并行。
+
+---
+
+## 1. 大块总览
+
+| 块 | 内容 | 产出物 | 前置 | 卡在哪 | 相关文档 |
+|---|---|---|---|---|---|
+| **A** | Proposal | 1–2 页英文 proposal | — | 组内分工 | `Proposal-Requirements.md` §1–§3、§5 |
+| **B** | 环境与依赖准备 | 环境脚本 + 版本记录 | 可与 C 并行 | 本机无 GPU；目标环境未实测 | `model-and-training.md` D5、§3 |
+| **C** | 数据预处理 | 决策点数据集 + 序列化器 + 复现配方 | B（序列化结果要能被 tokenizer 接受） | 字段集与编码形式未定 | `data.md`、`decision-scope.md`、`data-format.md` |
+| **D** | 推理与参照通路 | 单点推理接口 + 开销实测 + 参照排序与分布 | C | `L0` 开销未实测；mjai 消费方式待验证 | `evaluation.md` D12、D3、D6、D8、U3 |
+| **E** | 模型训练 | 基线数字 + 微调权重 + 训练日志 | D | LoRA 超参；精度策略 | `model-and-training.md` D3、D4、D8、U2、U6 |
+| **F** | 模型评估 | raw 结果 + 指标表 | E | k / p 取值；test 规模 | `evaluation.md` D7、D11、U1、U2 |
+| **G** | 报告与交付 | 最终报告 + 复现说明 | F | — | `Proposal-Requirements.md` §5 |
+
+---
+
+## 2. 各大块明细
+
+### A. Proposal
+
+**目标：** 把已定方案写成课程要求的 1–2 页英文 proposal。
+
+**要做的事**
+
+- 按 `Proposal-Requirements.md` §3 的 7 个固定标题组织内容；
+- `Work plan` 一节需要"who owns each part"，因此需要组内分工（`TODO.md` #15）；
+- `Related work` 的素材在 `knowledge/evaluation-and-prior-art.md`（本机目录）与 `evaluation.md` §4.1，需整理成英文段落；
+- `Resources and risks` 需给算力的量级说法（精确预算不再是硬要求）；
+- 写完对照 Minimum technical expectations 自检（`Proposal-Requirements.md` §5）。
+
+**产出物：** `submit/` 下的英文 proposal。
+
+**出口判据：** 提交完成（`TODO.md` #18）。
+
+**卡在哪：** 组内分工（`TODO.md` #15）。
+
+---
+
+### B. 环境与依赖准备
+
+**目标：** 在算力环境上得到一套跑得通的依赖组合。
+
+**要做的事**
+
+- 在目标环境（Colab 为主）上安装 AnyJev，拉取 Qwen3-4B 与备选 Qwen3.5-0.8B；
+- 拉取第三方 Mortal 权重（`mortal.onnx` / `grp.onnx` / `tenpai.onnx`），确认能推理；
+- 确认是否需要 `libriichi`（它同时是 HF 数据集的加载 / 校验工具，AGPL-3.0-or-later）；
+- 记录版本、安装步骤与踩坑。
+
+**产出物：** 环境脚本 + 版本记录。
+
+**出口判据：** 能跑通一个最小例子（读入一个状态，得到候选动作的分数）。
+
+**卡在哪：** 本机无 GPU（`model-and-training.md` D5）；目标环境的可用性未实测（同文件 §3）。
+
+---
+
+### C. 数据预处理
+
+**目标：** 把原始牌谱变成可直接喂模型的决策点样本。
+
+**要做的事**
+
+- **获取与划分：** 下载 24 个 shards；按 `source` 列切分 train / test（test = `tenhou_to_mjai` 501,724 局，train = 其余三个 source 1,619,230 局）；记录所用 shard 的 SHA-256；补 `.gitignore` 覆盖 `/data/`；
+- **决策点抽取：** 按 `decision-scope.md` D1–D9 取切牌时刻（含副露后与岭上），过滤"合法动作数 > 1"（按牌种去重计数），记录巡目 / 家是否副露过 / 是否岭上三项情境标签，并统计决策点总数；
+- **状态序列化：** 挑选进 schema 的字段（同文件 U7）；定编码形式（`DESIGN.md` §7.1 B2）；定派生数据形式与是否缓存（`data.md` U4）。
+
+**产出物：** 决策点数据集 + 序列化器 + 复现配方。
+
+**出口判据：** 能按脚本从零重建 train / test 且局数与文档相符；决策点总数统计出来且抽样核对无误；同一决策点可稳定复现同一序列化结果。
+
+**卡在哪：** 字段集与编码形式未定；train 侧时间边界（`data.md` U2）；决策点总数未统计。
+
+---
+
+### D. 推理与参照通路
+
+**目标：** 打通"状态 → 候选分布"与"状态 → 参照输出"两条通路。
+
+**要做的事**
+
+- **读取层（AnyJev）：** 把候选牌（≤ 14 种）构造成选项集，落在 26 项上限内；接入 `raw` 与 `L0` 两种模式；实测 `L0` 的开销与"同一 state 挂多个问题"是否共享一次 prefill（`TODO.md` #21）；注意 vLLM 后端只读 top-20 logprobs，超出的标签记 0；
+- **参照输出：** 用 Mortal v3 onnx 批量推理，得到动作排序与 `π_τ`；akochan 只做 top-1 / top-k 的抽样交叉验证；解决"从牌谱开头把事件喂到当前决策点"的实现问题（`evaluation.md` U3）。
+
+**产出物：** 单点推理接口 + 开销实测记录 + 参照排序与分布。
+
+**出口判据：** 给定一个决策点，两条通路都能稳定产出结果，并给出单点耗时的实测值。
+
+**卡在哪：** `L0` 开销未实测（`TODO.md` #21）；mjai 事件的消费方式待实现验证（`evaluation.md` U3）。
+
+---
+
+### E. 模型训练
+
+**目标：** 拿到基线刻度，并训出微调模型。
+
+**要做的事**
+
+- **基线臂：** 随机弃牌与牌效启发式；Base 零样本 `L0`（`DESIGN.md` §7 B0、B1）；
+- **训练：** 自己写训练循环（`transformers` + `peft`），不用现成训练框架；采用 LoRA；训两个模型作对照（聚类 / 不聚类）；做打分头诊断臂。
+
+**产出物：** 基线数字 + 微调权重 + 训练日志（含配置与 seed）。
+
+**出口判据：** 零样本臂保留；模型文件全部保存（`evaluation.md` D11）；训练过程可复现。
+
+**卡在哪：** LoRA 超参数（`model-and-training.md` U2）、精度策略（同文件 U6）；基线臂的规模取决于 D 的实测口径。
+
+---
+
+### F. 模型评估
+
+**目标：** 在 test 划分上算出指标表。
+
+**要做的事**
+
+- 主指标 top-1 一致率；其余 top-k、top-p、MRR、JSD（`evaluation.md` D7）；
+- 定 top-k 的 k 与 top-p 的 p 取值（同文件 U1），定 test 规模（同文件 U2）；
+- 按同文件 D8 计算标尺线四格的对照；
+- 结果保留一份 raw，报告基于 raw 整理（同文件 D11）。
+
+**产出物：** raw 结果 + 指标表。
+
+**出口判据：** 报告里出现的每个数字都能从 raw 派生出来。
+
+**卡在哪：** k / p 取值（U1）、test 规模（U2）。
+
+---
+
+### G. 报告与交付
+
+**目标：** 交付最终报告。
+
+**要做的事**
+
+- 写英文报告；
+- 补齐成本与算力声明、failure analysis、limitations、responsible-use 讨论（`Proposal-Requirements.md` §5）；
+- 保存 prompts、配置、模型与 API 版本、seed、评测代码（同处）；
+- 整理复现配方（脚本 + 校验值，不含数据）。
+
+**产出物：** 最终报告 + 代码与复现说明。
+
+**出口判据：** 另一支队伍能据此复现。
+
+**卡在哪：** 无。
+
+---
+
+## 3. 横切事项
+
+### 3.1 合规
+
+- 牌谱与任何派生数据不公开、不进 git；公开物中的示例需用人工合成的假手牌（`data.md` D3）。
+- Mortal 用的是第三方权重，报告中需记录来源、版本与 SHA-256，并如实声明它不是官方发布版（`DESIGN.md` §9）。
+- 使用 akochan 的输出时需注明"使用了 akochan"（`evaluation.md` §5）。
+- 项目不从天凤下载牌谱（`DESIGN.md` §9）。
+
+### 3.2 环境
+
+- Windows + PowerShell；本机无 GPU，算力走 Colab（`model-and-training.md` D5）。
+- 工作文档用中文，提交产物用英文（`README.md`）。
+
+### 3.3 算力与预算
+
+- Colab 免费版：单次会话上限 12 小时，资源不保证，限额不公布（`model-and-training.md` §3）。
+- 零样本臂用 `L0`，其单点推理成本是选项数的 K 倍，估算需按此计（`evaluation.md` D12）。
+- 精确预算已不再是 Proposal 的硬要求（`Proposal-Requirements.md` §4），但 `F` 的 test 规模与 `E` 的训练规模仍取决于量级估计。
+
+### 3.4 组内分工
+
+- 本文件不指派负责人，只提供可切分的工作单元与依赖关系。
+- 需要组内确定的信息：成员、who owns each part（`TODO.md` #15）。
+
+---
+
+## 4. 来源
+
+- `docs/DESIGN.md`（总体设计与实验阶梯）
+- `docs/decision-scope.md`、`docs/data.md`、`docs/data-format.md`、`docs/labels.md`、`docs/model-and-training.md`、`docs/evaluation.md`
+- `docs/Proposal-Requirements.md`（课程 PDF 摘录）
+- `TODO.md`（Proposal 阶段任务清单）

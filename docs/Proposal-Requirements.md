@@ -40,6 +40,12 @@
 
 ## 4. 一句自检（PDF 第 3 页原文）
 
+> **⚠️ 2026-10-08 更新：** 依教授当日答复，本节所述要求**已删除、不再适用**——Proposal 不再需要写这句填空，budget 也不再是它的阻塞项。以下 PDF 原文摘录保留，供日后核对课程材料。
+>
+> 两条边界：
+> 1. `Resources and risks` 这个标题本身仍要求说明 compute（PDF 第 2 页该标题的说明为 "Which models, APIs, tools, compute, data licenses, and costs are expected?"），因此算力仍需给一个量级说法，只是不必凑出精确数字；
+> 2. 本节作废不影响 §5 的 `Minimum technical expectations`，那些条目仍然适用。
+
 > Complete this sentence:
 >
 > On ______, our change ______ should improve or reveal ______ relative to ______, measured by ______ under a budget of ______.

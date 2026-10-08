@@ -22,7 +22,7 @@
 
 **未决策**
 
-- U7 状态 schema 的字段集——卡在数据格式（后议）
+- U7 状态 schema 的字段集——卡在**待挑选字段**（原"数据格式未定"这一资料缺口已解除，字段清单见 `docs/data-format.md`）
 
 ---
 
@@ -72,7 +72,7 @@
 - **影响：**
   - **这条就是 `DESIGN.md` 里说的 teacher forcing**，只是换个说法：非打牌动作不是要预测的对象，而是状态演化的输入。
   - 直接后果：模型**不是完整 agent**（不能独立打完一局）。这是"不做 arena 类强度评测"（`evaluation.md` D4）的原因，也需要写进 limitations。
-  - 状态需要把该时刻的可见信息完整编码，字段清单见 §2 U7（等 mjai 格式）。
+  - 状态需要把该时刻的可见信息完整编码；**可用字段清单已实测成文**，见 `docs/data-format.md` §4；挑哪些字段进 schema 见 §2 U7。
 
 ### D6 副露后打牌纳入
 
@@ -112,16 +112,17 @@
 
 ## 2. 未决策
 
-### 2.1 卡在数据格式（后议）
+### 2.1 卡在待挑选字段
 
 | # | 事项 | 已知信息 | 需要什么才能定 |
 |---|---|---|---|
-| **U7** | **状态 schema 的字段集** | D5 已确定原则：状态 = 该决策点上可见的**全部**信息。字段大类见 `DESIGN.md` §2（自摸牌、手牌、牌河、副露、宝牌、点数、巡目、场况等）。**用户已表示等 mjai 格式** | 需要先确定 mjai 事件的字段与消费方式（同 `evaluation.md` U3） |
+| **U7** | **状态 schema 的字段集** | D5 已确定原则：状态 = 该决策点上可见的**全部**信息。**字段大类与实测字段清单已就绪**：`docs/data-format.md` §4 给出 16 种事件的字段并集（`start_kyoku` 有 `bakaze` / `dora_marker` / `kyoku` / `honba` / `kyotaku` / `oya` / `scores` / `tehais`；另有 `dahai.tsumogiri`、鸣牌的 `consumed` 等） | 不再是资料缺口，而是**挑选与命名**：哪些字段进 schema、如何序列化（同 `DESIGN.md` §7 B2 与 `evaluation.md` U3 的"消费方式"） |
 
 ---
 
 ## 3. 相关来源
 
-- 立直宣言与打牌的绑定关系、`reach` + `dahai` 的事件形态：见 `evaluation.md` U3（mjai 没有公开发布的完整规范，事实上的参考实现是 `libriichi` 源码与 HF 数据集的 schema 说明）。
+- 立直宣言与打牌的绑定关系、`reach` + `dahai` 的事件形态：见 `docs/data-format.md`（实测）与 `evaluation.md` U3。
+- 数据集的事件字段实测：`docs/data-format.md`；扫描脚本 `scripts/inspect_events.py`。
 - AnyJev 的选项读取上限（**26 项**，依据是其仓库 Roadmap 把 "span readout beyond 26 options" 列为尚未支持）与"同一 state 挂多个问题"的支持。
 - 先例的样本构造规则（合法动作数 > 1）：https://arxiv.org/abs/2509.01328

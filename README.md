@@ -22,19 +22,24 @@
 ├── .agent/                        # agent 内部空间（仅本机，不入库）
 ├── docs/                          # 团队工作文档（中文）
 │   ├── DESIGN.md                  # 总体设计（概览）：核心问题、方案骨架、已决策 / 未决策索引
+│   ├── ROADMAP.md                 # 步骤总表：从 Proposal 到最终报告的实施阶段（讨论分工用）
 │   ├── decision-scope.md          # 明细：决策范围与合法动作集
 │   ├── data.md                    # 明细：数据来源、划分、参照权重训练数据剔除
+│   ├── data-format.md             # 明细：数据集的事件结构与字段字典（实测）
 │   ├── labels.md                  # 明细：训练标签与监督来源
 │   ├── model-and-training.md      # 明细：Base 模型与训练方式
 │   ├── evaluation.md              # 明细：评测标准、指标与分层
 │   └── Proposal-Requirements.md   # 课程 PDF 中与 Proposal 相关的要求摘录
+├── scripts/                       # 数据侧脚本：下载配方、parquet → JSONL、事件扫描
+├── knowledge/                     # 外部知识库（仅本机，不入库）
+├── data/                          # 下载的原始数据与派生产物（仅本机，不入库）
 ├── refs/                          # 课程原始材料（只读）
 │   ├── COMP4901B_Course_Project_Overview.pdf
 │   └── COMP4901B_Course_Project_Overview.txt
 └── submit/                        # 需要提交的英文产物（需要时再建）
 ```
 
-`AGENTS.md`、`.agent/` 与 `refs/COMP4901B_Course_Project_Overview.txt` 已加入 `.git/info/exclude`，仅本机可见，不会进入远程仓库。
+`AGENTS.md`、`.agent/`、`knowledge/`、`data/` 与 `refs/COMP4901B_Course_Project_Overview.txt` 已加入 `.git/info/exclude`，仅本机可见，不会进入远程仓库。
 
 ## 文档约定
 

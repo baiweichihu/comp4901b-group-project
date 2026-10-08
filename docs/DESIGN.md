@@ -13,27 +13,30 @@
 | 主题 | 已定 | 出处 |
 |---|---|---|
 | 决策范围 | 研究对象 = 打牌（何切）；决策点 = 一次切牌之前的时刻；合法动作集 = 手牌中出现的牌种（手切与摸切不区分）；副露后与岭上纳入；**放弃立直宣言**；非打牌决策不建模 | `decision-scope.md` D1–D9 |
-| 数据 | 来源 = HF `hhim8826/tenhou-houou-mjai`；test 排除 Mortal 参照权重的训练窗口（宁多弃不少弃）；牌谱与派生数据不公开、不进 git | `data.md` D1–D4 |
-| 标签 | 训练标签 = **人类弃牌**；**Mortal 不参与训练**；损失只在打牌决策点上计算 | `labels.md` D1–D3 |
+| 数据 | 来源 = HF `hhim8826/tenhou-houou-mjai`；test 采用**方案 A**（= `source == 'tenhou_to_mjai'`，501,724 局），据此排除 Mortal 参照权重的训练窗口（宁多弃不少弃）；牌谱与派生数据不公开、不进 git；**不做玩家强度过滤**（数据集无强度字段） | `data.md` D1–D6 |
+| 标签 | 训练标签 = **人类弃牌**；**Mortal 不参与训练**；损失只在打牌决策点上计算；**不做玩家强度过滤**；**不做标签去噪** | `labels.md` D1–D5 |
 | 模型与训练 | Base = **Qwen3-4B**；备选 Qwen3.5-0.8B；SFT **暂定 LoRA**；**不做 FFT**；做打分头诊断臂；训练循环自己写 | `model-and-training.md` D1–D9 |
 | 评测 | 主标准 = Mortal（参照策略）；口径 = 对 Mortal 决策的贴合度；指标 = top-1（主）/ top-k / top-p / MRR / JSD；akochan 只贡献 top-1 与 top-k；**不做 arena 类强度评测** | `evaluation.md` D1–D12 |
 | 实验阶梯 | B0–B7 各层的现状与归属 | 本文 §7.1 |
 
 **未决策**（完整索引；细节见各明细文档的"未决策"一节）
 
+**本轮新事实与已结案项（2026-10-08 实测，详见 `data-format.md`）：** 数据集**没有逐局日期**、**没有玩家强度字段**（`start_game` 只有 `type` / `kyoku_first` / `aka_flag`）；体积 = 6,751,867,634 字节（6.75 GB = 6.29 GiB，卡片两处数字同源）。由此 `data.md` U1 选定**方案 A**（记为 D6）、U3 随之结案；`data.md` 的强度过滤项与 `labels.md` U2（强度过滤）、`labels.md` U4（去噪）**结案**；`TODO.md` #14、#20 **结案**。
+
 | 事项 | 卡在哪 | 出处 |
 |---|---|---|
-| 剔除 Mortal 训练数据的**确切边界与可执行方式** | 实测：数据集是否含逐局日期 | `data.md` U1 |
-| 是否按玩家强度过滤 / 加权人类决策 | 实测：数据集是否有玩家强度字段 | `data.md` U6、`labels.md` U2 |
+| train 侧的时间边界（`tenhou_new` 里 2026 段是否排除） | **你表态** | `data.md` U2 |
+| dev 划分（课程要求 train / development / test 三分，现方案只切了 train / test） | **你表态** | `data.md` U6 |
 | train / test 划分方式、备选数据源、派生数据形式 | 上游项未定 | `data.md` U2–U4 |
 | train 是否全量使用 | 决策点总数与算力未估 | `data.md` U5 |
-| 是否保留「Mortal 标签」对照臂、标签是否去噪、是否用软标签 | 待定 | `labels.md` U1、U4、U5 |
+| 是否保留「Mortal 标签」对照臂、是否用软标签 | 待定 | `labels.md` U1、U5 |
 | LoRA 超参数、精度策略（是否 QLoRA） | 训练时才定 | `model-and-training.md` U2、U6 |
 | top-k 的 k、top-p 的 p 取值 | 尚未看过概率分布形态 | `evaluation.md` U1 |
 | test 规模 | 算力未估 | `evaluation.md` U2 |
-| 参照输出的获取方式（含 v4.1 能否批量） | mjai 格式待实现时确认 | `evaluation.md` U3 |
-| 状态 schema 的字段集 | 数据格式待实现时确认 | `decision-scope.md` U7 |
-| 组内分工（who owns each part）与算力预算 | 组内信息 | `TODO.md` |
+| 参照输出的获取方式（含 v4.1 能否批量） | 字段已实测，消费方式待实现验证 | `evaluation.md` U3 |
+| 状态 schema 的字段集 | 字段清单已就绪，待挑选与命名 | `decision-scope.md` U7 |
+| 组内分工（who owns each part） | 组内信息，卡 Proposal 的 Work plan | `TODO.md` #15 |
+| 算力预算 | 不再阻塞 Proposal（自检句已删）；仍影响 test 规模与 train 是否全量 | `TODO.md` #22 |
 
 ---
 
@@ -82,7 +85,7 @@
 
 **来源（D1）：** HF `hhim8826/tenhou-houou-mjai`——天凤凤凰卓牌谱，Parquet，`events` 为 mjai 事件流；**2,120,954 局**（= 去重后 1,619,230 + `tenhou_to_mjai` 501,724），2015-01-01 – 2026-09-10 连续；四人、全带赤牌；已删 `names`、原 log id 换成内容哈希。
 
-**剔除（D2）：** test 划分排除 Mortal 参照权重（v3）训练数据的时间窗，**宁多弃不少弃**。可执行方式待实测（`data.md` §3）。
+**剔除（D2）：** test 划分排除 Mortal 参照权重（v3）训练数据的时间窗，**宁多弃不少弃**。**已确认数据集没有逐局日期**（2026-10-08 实测），故采用**方案 A**：test = `source == 'tenhou_to_mjai'`（501,724 局），train = 其余三个 source。代价是 test 中约 **1.46%（约 7,000 局）**落在参照权重的训练窗口内（2023-03-11 – 03-25 那 15 天无法剔除），须写进 limitations。见 `data.md` D6、§3。
 
 **发布（D3、D4）：** 牌谱与派生数据**不公开**、**不进 git**；仓库只保留"复现配方"（下载脚本、过滤条件、摘要校验值），数据放私有网盘。
 
