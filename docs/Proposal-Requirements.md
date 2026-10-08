@@ -1,7 +1,7 @@
 # COMP 4901B 课程项目 Proposal 要求
 
-> 来源：`refs/COMP4901B_Course_Project_Overview.pdf`（共 3 页）
-> 课程：COMP 4901B Large Language Models, Fall 2026 · Prof. Yi R. (May) Fung
+> 来源：`refs/COMP4901B_Course_Project_Overview.pdf`（共 3 页）  
+> 课程：COMP 4901B Large Language Models, Fall 2026 · Prof. Yi R. (May) Fung  
 > 本文档只收录 PDF 中与 **Proposal** 直接相关的条目，引号内为英文原文，中文为简短说明。
 
 ---
