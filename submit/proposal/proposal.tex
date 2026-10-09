@@ -1,6 +1,6 @@
 \documentclass[10pt,a4paper]{article}
 
-\usepackage[margin=0.78in]{geometry}
+\usepackage[margin=0.68in]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage{microtype}
@@ -9,11 +9,11 @@
 \PassOptionsToPackage{hyphens}{url}
 \usepackage[hidelinks]{hyperref}
 
-\titlespacing*{\section}{0pt}{0.9ex plus .2ex}{0.4ex}
+\titlespacing*{\section}{0pt}{0.8ex plus .2ex}{0.35ex}
 \titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.6em}{}
 \setlist[itemize]{leftmargin=1.2em,itemsep=0.2ex,topsep=0.3ex,parsep=0pt}
 \renewcommand{\arraystretch}{0.92}
-\linespread{0.94}
+\linespread{0.93}
 \setlength{\parskip}{0.15ex}
 \setlength{\parindent}{0pt}
 
@@ -41,15 +41,15 @@
 
 \section{Problem and motivation}
 
-Can a general-purpose small model decide well in a specialised domain? We study one specific route: a small open-weight LLM whose answer is read from next-token logits over a fixed option set (AnyJev), instead of being generated as text. Riichi mahjong discard selection (``which tile to discard'') is our probe --- the action set is small and well defined, most positions have one or two good answers, and judging a single discard does not require playing a full game.
+Can a general-purpose small model decide well in a specialised domain? We study one specific route: a small open-weight LLM whose answer is read from next-token logits over a state-dependent option set (AnyJev), instead of being generated as text. Riichi mahjong discard selection (``which tile to discard'') is our probe --- the action set is small and well defined, most positions have one or two good answers, and judging a single discard does not require playing a full game.
 
 \begin{itemize}
 \item \textbf{Zero-shot:} can the route decide at all, and how well?
 \item \textbf{Fine-tuning:} how much does supervised tuning on human logs move it?
-\item \textbf{Cost:} is the route worth pursuing at single-GPU-class compute?
+\item \textbf{Robustness and cost:} can lightweight subset re-evaluation improve decision stability under changing candidate sets with little extra compute?
 \end{itemize}
 
-We make a controlled comparison, not a strength claim: with the adaptation method as the only variable (zero-shot readout $\rightarrow$ LoRA), how far does the model's distribution over candidate discards move toward a strong reference policy? Our success criterion is a top-1 agreement clearly above chance ($1/N$ with $N \le 14$ candidate discards) that improves after fine-tuning; agreement at chance level with no gain from LoRA would falsify the route's viability.
+We make a controlled comparison, not a strength claim: with the adaptation method as the only variable (zero-shot readout $\rightarrow$ LoRA), how far does the model's distribution over candidate discards move toward a reference policy? We separately test decision stability under subset re-evaluation. We consider the route viable if top-1 agreement exceeds both chance ($1/N$ with $N \le 14$ candidate discards) and the tile-efficiency heuristic, with further improvement after fine-tuning; little or no gain over the heuristic would argue against its viability.
 
 \section{Related work}
 
@@ -58,6 +58,8 @@ We make a controlled comparison, not a strength claim: with the adaptation metho
 \textbf{Supervised discard prediction.} A long line predicts human discards with supervised models and reports per-decision accuracy, without a distributional comparison~\cite{tjong}; a survey of that literature lists diversified metrics and shared arenas as open problems~\cite{mahjongsurvey}.
 
 \textbf{RL agents.} Suphx's stable rank~\cite{suphx}, Mahjax's average rank~\cite{mahjax} and Mortal's arena~\cite{mortal} all need a complete agent and self-play, which our compute budget excludes.
+
+\textbf{LLM decision readout.} Prior work studies decoding-free selection from LLM logits and shows performance depends on the model and candidate space~\cite{llogits}, motivating our use of AnyJev on dynamic Mahjong discard sets.
 
 \textbf{Evaluation practice.} Reviews of imitation-learning evaluation note that performance-type metrics presuppose an optimal teacher~\cite{ileval}, which is why we use a within-study ruler rather than an absolute score.
 
@@ -75,7 +77,7 @@ Public dataset \texttt{hhim8826/tenhou-houou-mjai}~\cite{dataset}: Tenhou phoeni
 
 \section{Method and baseline}
 
-\textbf{Pipeline.} State $\rightarrow$ structured JSON serialization $\rightarrow$ fixed option set of candidate discards $\rightarrow$ AnyJev~\cite{anyjev} reads next-token logits into a probability distribution. Base model: Qwen3-4B~\cite{qwen}, with Qwen3.5-0.8B for the pipeline smoke test and a zero-shot lower bound. The zero-shot arm uses AnyJev's \texttt{L0} readout (option rotation plus a label-free prior).
+\textbf{Pipeline.} State $\rightarrow$ structured JSON serialization $\rightarrow$ state-dependent set of legal discards $\rightarrow$ AnyJev~\cite{anyjev} reads next-token logits into a probability distribution. Base model: Qwen3-4B~\cite{qwen}, with Qwen3.5-0.8B for the pipeline smoke test and a zero-shot lower bound. The zero-shot arm uses AnyJev's \texttt{L0} readout (option rotation plus a label-free prior).
 
 \textbf{Training.} Supervised fine-tuning on human discards with LoRA; full fine-tuning is out of reach on the target hardware. Loss is computed only at discard decision points. The loop is written by us (\texttt{transformers} + \texttt{peft}), because the readout is custom and one axis needs per-game weights.
 
@@ -83,13 +85,14 @@ Public dataset \texttt{hhim8826/tenhou-houou-mjai}~\cite{dataset}: Tenhou phoeni
 
 \vspace{0.3ex}
 \begin{center}
-\begin{tabular}{@{}p{2.3cm}p{4.6cm}p{8.4cm}@{}}
+\begin{tabular}{@{}p{2.3cm}p{4.9cm}p{8.3cm}@{}}
 \hline
 \textbf{Axis} & \textbf{Arms} & \textbf{Question} \\
 \hline
 Adaptation & zero-shot vs LoRA & what fine-tuning buys \\
 Weighting & per-decision vs per-game & should train weighting match the evaluation average \\
 Diagnosis & scoring head on frozen base & representation or readout bottleneck \\
+Candidate set & full-set vs subset re-evaluation & robustness to candidate-set composition \\
 \hline
 \end{tabular}
 \end{center}
@@ -99,21 +102,21 @@ Non-LLM baselines (random discard; tile-efficiency heuristic) anchor the bottom 
 
 \section{Evaluation}
 
-\textbf{Reference.} Third-party Mortal v3 weights~\cite{mortalweights}, consumed as an ONNX action-value model and used strictly as a reference policy; the reference distribution is $\mathrm{softmax}(Q/\tau)$. It is not an official release, and its authors state that its absolute strength is unknown. We use the ordering it induces, not its value numbers.
+\textbf{Reference.} Third-party Mortal v3 weights~\cite{mortalweights}, consumed as an ONNX action-value model and used strictly as a reference policy; the reference distribution is $\mathrm{softmax}(Q/\tau)$. It is not an official release, and its authors state that its absolute strength is unknown. We rely mainly on the ordering it induces, not on its value numbers.
 
-\textbf{Metrics.} Top-1 agreement (primary), top-$k$, top-$p$, MRR, and JSD between our distribution and the reference policy.\footnote{JSD depends on the reference's value numerics; the ordering-based metrics therefore carry the main conclusion.} Metrics are computed per decision point, so every position counts once; we also inspect individual positions, especially disagreements, as a qualitative complement.
+\textbf{Metrics.} Top-1 agreement (primary), top-$k$, top-$p$, MRR, and JSD between our distribution and the reference policy.\footnote{JSD depends on the reference's value numerics; the ordering-based metrics therefore carry the main conclusion.} Metrics are computed per decision point, so every position counts once. For candidate-set robustness we report the preference-flip rate under subset re-evaluation and stratify results by legal action count; disagreement cases are inspected qualitatively.
 
-\textbf{Ruler} --- the metrics each pair supports (akochan is limited to top-1 and top-$k$), on pairs whose relationship we already know:
+\textbf{Ruler} --- we contextualize agreement scores using three reference pairs whose relationship we already know (akochan supports only top-1 and top-$k$):
 
 \vspace{0.3ex}
 \begin{center}
-\begin{tabular}{@{}p{8.2cm}p{7.1cm}@{}}
+\begin{tabular}{@{}p{8.3cm}p{7.2cm}@{}}
 \hline
 \textbf{Pair} & \textbf{Role} \\
 \hline
-v3 vs a newer reference version, if batchable & generation gap \\
-Mortal vs akochan~\cite{akochan}, sampled (10--60 min per log) & two independent engines \\
-Mortal vs human discards on test & strong AI vs humans \\
+v3 vs a newer reference version, if batchable & version gap \\
+Mortal vs akochan~\cite{akochan}, sampled (10--60 min per log) & independent-engine comparison \\
+Mortal vs human discards on test & reference AI vs humans \\
 \hline
 \end{tabular}
 \end{center}
@@ -127,7 +130,7 @@ Mortal vs human discards on test & strong AI vs humans \\
 
 \vspace{0.3ex}
 \begin{center}
-\begin{tabular}{@{}p{7.1cm}p{8.2cm}@{}}
+\begin{tabular}{@{}p{7.2cm}p{8.3cm}@{}}
 \hline
 \textbf{Resource} & \textbf{Role} \\
 \hline
@@ -150,17 +153,18 @@ Dataset (\texttt{hhim8826/tenhou-houou-mjai}) & logs as mjai events \\
 
 \section{Work plan}
 
-\textbf{Minimum viable pipeline.} One shard $\rightarrow$ extract decision points $\rightarrow$ serialize the state $\rightarrow$ build the option set $\rightarrow$ zero-shot readout $\rightarrow$ reference outputs on the same points $\rightarrow$ top-1 agreement table. Later arms (LoRA, weighting, scoring head) are added on top and can be dropped without invalidating the milestone.
+\textbf{Minimum viable pipeline.} One shard $\rightarrow$ extract decision points $\rightarrow$ serialize the state $\rightarrow$ build the option set $\rightarrow$ zero-shot readout $\rightarrow$ reference outputs on the same points $\rightarrow$ top-1 agreement table. Later arms (LoRA, weighting, scoring head, subset re-evaluation) are added on top and can be dropped without invalidating the milestone.
 
 \textbf{Ownership.} Data preparation and the inference/reference pathway: LI, Linfeng. Model training: PAN, Haoyang. Evaluation: MUI, Ka Wang. Proposal, environment and report: all three, jointly.
 
-\begin{thebibliography}{13}
+\begin{thebibliography}{14}
 \bibitem{llm4cardgame} W.~Wang et al. Can Large Language Models Master Complex Card Games? NeurIPS 2025. arXiv:2509.01328.
 \bibitem{tjong} X.~Li, B.~Liu, Z.~Wei, Z.~Wang, L.~Wu. Tjong: A transformer-based Mahjong AI via hierarchical decision-making and fan backward. CAAI Transactions on Intelligence Technology 9(4):982--995, 2024. DOI:10.1049/cit2.12298.
 \bibitem{mahjongsurvey} X.~Li, Z.~Wang, B.~Liu, L.~Wu. Survey of Mahjong game AI construction methods. CAAI Transactions on Intelligent Systems 18(6):1143--1155, 2023 (in Chinese). DOI:10.11992/tis.202211028.
 \bibitem{suphx} J.~Li et al. Suphx: Mastering Mahjong with Deep Reinforcement Learning. arXiv:2003.13590, 2020.
 \bibitem{mahjax} S.~Nishimori et al. Mahjax: A GPU-Accelerated Mahjong Simulator for Reinforcement Learning in JAX. arXiv:2605.20577, 2026.
 \bibitem{mortal} Mortal: a Riichi Mahjong AI (AGPL-3.0-or-later), \texttt{Equim-chan/Mortal}; arena statistics at \texttt{mortal.ekyu.moe/perf/strength.html}.
+\bibitem{llogits} M.~D.~Ma, Y.~Ding, Z.~Huang, J.~Gao, Y.~Sun, W.~Wang. Inferring from Logits: Exploring Best Practices for Decoding-Free Generative Candidate Selection. ACL 2025, pp.~33125--33144. DOI:10.18653/v1/2025.acl-long.1589.
 \bibitem{ileval} N.~Gavenski et al. A Survey of Imitation Learning Methods, Environments and Metrics. arXiv:2404.19456, 2024.
 \bibitem{dataset} Tenhou phoenix-room logs as mjai event streams. Hugging Face dataset \texttt{hhim8826/tenhou-houou-mjai}.
 \bibitem{anyjev} J.~Zhang et al. AnyJev Technical Report. arXiv:2610.00831, 2026. Code: \texttt{nokia-applied-research/AnyJev} (Apache-2.0).

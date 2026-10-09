@@ -1,7 +1,7 @@
 # DESIGN —— 小模型 + AnyJev 走 AI 麻将路线
 
 **最后更新：** 2026-10-09  
-**状态：** 概览稿，尚未写实现代码；Proposal 已成稿（`submit/proposal/proposal.tex`）  
+**状态：** 概览稿，尚未写实现代码；Proposal 已定稿并编译（`submit/proposal/proposal.tex` / `proposal.pdf`，2 页、14 条引用），**尚未交到课程平台**  
 **规则：** 本文只给骨架、索引与外部事实。**各项细节以明细文档为准**（见 `README.md` 目录树）；正文若与明细文档冲突，以明细文档为准。
 
 ---
@@ -18,14 +18,15 @@
 | 编码与字段 | 状态序列化**统一使用结构化 JSON**；字段集**暂不挑选**（实现时再定）；**不做多套编码的对照臂** | `decision-scope.md` U7 |
 | 标签 | 训练标签 = **人类弃牌**；**Mortal 不参与训练**；损失只在打牌决策点上计算；**不做玩家强度过滤**；**不做标签去噪** | `labels.md` D1–D5 |
 | 模型与训练 | Base = **Qwen3-4B**；备选 Qwen3.5-0.8B；SFT **暂定 LoRA**；**不做 FFT**；做打分头诊断臂；训练循环自己写 | `model-and-training.md` D1–D9 |
-| 评测 | 主标准 = Mortal（参照策略）；口径 = 对 Mortal 决策的贴合度；指标 = top-1（主）/ top-k / top-p / MRR / JSD；akochan 只贡献 top-1 与 top-k；**不做 arena 类强度评测** | `evaluation.md` D1–D12 |
-| 实验阶梯 | B0–B7 各层的现状与归属 | 本文 §7.1 |
+| 评测 | 主标准 = Mortal（参照策略）；口径 = 对 Mortal 决策的贴合度；指标 = top-1（主）/ top-k / top-p / MRR / JSD（+ preference-flip rate 与按合法动作数分层，见候选集重评）；akochan 只贡献 top-1 与 top-k；**不做 arena 类强度评测** | `evaluation.md` D1–D13 |
+| 对照轴 | 适配（零样本 vs LoRA）、训练权重（per-decision vs per-game）、诊断（打分头）、**候选集重评（full-set vs 高置信子集重决策）** | `evaluation.md` D10、D13、`model-and-training.md` D4、D8 |
+| 实验阶梯 | B0–B8 各层的现状与归属 | 本文 §7.1 |
 
 **未决策**（完整索引；细节见各明细文档的"未决策"一节）
 
 **本轮新事实与已结案项（2026-10-08 实测，详见 `data-format.md`）：** 数据集**没有逐局日期**、**没有玩家强度字段**（`start_game` 只有 `type` / `kyoku_first` / `aka_flag`）；体积 = 6,751,867,634 字节（6.75 GB = 6.29 GiB，卡片两处数字同源）。由此 `data.md` U1 选定**方案 A**（记为 D6）、U3 随之结案；`data.md` 的强度过滤项与 `labels.md` U2（强度过滤）、`labels.md` U4（去噪）**结案**；`TODO.md` #14、#20 **结案**。
 
-**2026-10-09 追加结案：** ①`data.md` U2（train 侧时间边界）——接受 train 含 2026 段，写进 limitations（记为 D7）；②`data.md` U6（dev 划分）——**从 train 切一小块**，规模与切法暂不明确（记为 D8）；③状态序列化编码定为**结构化 JSON**、字段集暂不挑选、不做多套编码对照（`TODO.md` #25）；④算力口径为 **Colab 为主**（同 `model-and-training.md` D5）；⑤Proposal 定稿（7 个固定标题、2 页），算力量级为其新增内容。
+**2026-10-09 追加结案：** ①`data.md` U2（train 侧时间边界）——接受 train 含 2026 段，写进 limitations（记为 D7）；②`data.md` U6（dev 划分）——**从 train 切一小块**，规模与切法暂不明确（记为 D8）；③状态序列化编码定为**结构化 JSON**、字段集暂不挑选、不做多套编码对照（`TODO.md` #25）；④算力口径为 **Colab 为主**（同 `model-and-training.md` D5）；⑤Proposal 定稿（7 个固定标题、2 页），算力量级为其新增内容；⑥Proposal 与另一稿合并后定稿：保留 JSD 与打分头诊断臂、恢复 Evaluation practice 段、**新增"候选集重评"对照轴**（记为 `evaluation.md` **D13**）、引用按首现顺序重排为 14 条。
 
 | 事项 | 卡在哪 | 出处 |
 |---|---|---|
@@ -50,9 +51,9 @@
 
 1. 一个通用小模型，在把决策问题正确喂给它之后，**能不能打**？（零样本能到什么水平）
 2. 用牌谱监督训练之后，**能提升多少**？提升的上限在哪？
-3. 在有限算力（单卡级）下，这条路线**值不值得继续投入**？
+3. 在有限算力（单卡级）下，这条路线**值不值得继续投入**？另外，**候选集组成变化时决策稳不稳**？
 
-**可检验的形式：** 在只改适配方式（零样本 → LoRA）的条件下，模型在候选牌上的 next-token 分布向**参照策略（Mortal）**靠拢了多少。  
+**可检验的形式：** 在只改适配方式（零样本 → LoRA）的条件下，模型在候选牌上的 next-token 分布向**参照策略（Mortal）**靠拢了多少；成功门槛 = top-1 一致率同时超过 chance 与牌效启发式，且 FT 后有进一步提升（`evaluation.md` D8）。  
 这与"像不像人类"不是同一个问题：人类弃牌在本项目中只是**训练标签**，评测标准是 Mortal（`labels.md` D1、`evaluation.md` D1）。
 
 ---
@@ -61,8 +62,8 @@
 
 ```
 场况 X  ──►  小模型 + AnyJev（读取层）  ──►  候选弃牌的概率分布  ──►  弃牌决策
-                    ▲
-                    │  LoRA（train 牌谱的人类弃牌）
+                    ▲                                    │
+                    │  LoRA（train 牌谱的人类弃牌）        └─►  高置信子集缩小选项集 → 同一模型再决策一次（D13）
 ```
 
 | 组件 | 设定 |
@@ -71,7 +72,7 @@
 | **y** | **人类弃牌**（train 标签，见 `labels.md` D1） |
 | **Base** | **Qwen3-4B** + **AnyJev 作为读取层**：把候选牌当选项，从 next-token logits 读出概率分布 |
 | **训练** | 在 train 牌谱上做 SFT，**暂定 LoRA**；不做 FFT（`model-and-training.md` D3、D6） |
-| **评测** | 在 test 划分上，以 **Mortal 为参照策略**算贴合度；akochan 只贡献 top-1 与 top-k（`evaluation.md` D1、D6） |
+| **评测** | 在 test 划分上，以 **Mortal 为参照策略**算贴合度；akochan 只贡献 top-1 与 top-k（`evaluation.md` D1、D6）；另做候选集重评（D13） |
 
 ### 2.1 工作假设
 
@@ -91,7 +92,7 @@
 
 **划分（D6–D8）：** test = 方案 A（501,724 局，2023-03-11 – 2025-12-31）；train = 其余三个 source（1,619,230 局），并**从 train 中切一小块作 dev**（规模与切法暂不明确）。train 含 `tenhou_new` 的 **2026-01-01 – 2026-09-10** 一段，**晚于 test 的全部时段**；因无逐局日期无法只取一段，已决定**接受**并写进 limitations（`data.md` D7、D8）。
 
-**发布（D3、D4）：** 牌谱与派生数据**不公开**、**不进 git**；仓库只保留"复现配方"（下载脚本、过滤条件、摘要校验值），数据放私有网盘。
+**发布（D3、D4）：** 牌谱与派生数据**不公开**、**不进 git**；仓库只保留"复现配方"（下载脚本、过滤条件、摘要校验值），数据放私有网盘。根目录 `.gitignore` 已覆盖 `/data/`（2026-10-09 落实）。
 
 ---
 
@@ -127,11 +128,13 @@
 
 **akochan（D6）：** 只用于 **top-1 与 top-k** 的抽样交叉验证；其输出是"局面评价值"（标量），不支撑 JSD / top-p / MRR。
 
-**指标集（D7）：** 主指标 **top-1 一致率**；其余 **top-k、top-p、MRR、JSD**。不再增加其他指标。
+**指标集（D7）：** 主指标 **top-1 一致率**；其余 **top-k、top-p、MRR、JSD**，另有 **preference-flip rate** 与**按合法动作数分层**（D13）。指标集以 `evaluation.md` D7 的表为准，增删须回写。
+
+**候选集重评（D13）：** 当读取层对多个候选给出相近概率时，**保留高置信候选、把选项集缩小到该子集，再用同一个模型重做一次决策**，报 preference-flip rate 并按合法动作数分层。它测的是**选项集组成变化下的稳定性**，与已排除的"顺序翻转率"（同一选项集内的排列敏感性）不是同一件事。
 
 **不使用 Q 值的数值（D5）：** 只用参照的**排序**，不用参照的**数值**——顺序类指标稳健，分布类指标（JSD）需带声明。
 
-**标尺线（D8）：** 四格参照对之间的对照，用于解读主指标数值的高低。
+**标尺线（D8）：** 四格参照对之间的对照，用于解读主指标数值的高低；其中"牌效启发式 vs Mortal"这一格同时是 proposal 的成功门槛。
 
 **口径（`labels.md` D2）：** 一律写「对 Mortal 决策的贴合度」，不写「打牌水平 / 强度」；报告须显式声明 Mortal 的角色是**参照策略**。
 
@@ -153,6 +156,7 @@
 | B5 | 只训打分头（冻结 Base，训一个小排序头） |
 | B6 | LoRA |
 | B7 | FFT（视算力） |
+| B8 | 候选集重评（高置信子集缩小选项集后重决策，评测期程序；`evaluation.md` D13） |
 
 关键要求：**保留 B1 零样本臂**，否则后面各层的收益没有基准。
 
@@ -162,7 +166,7 @@
 
 | 层 | 现状 | 归属 |
 |---|---|---|
-| B0 | 「牌效启发式 vs Mortal」已纳入标尺线；随机弃牌基线仍属提案 | `docs/evaluation.md` D8 |
+| B0 | 「牌效启发式 vs Mortal」已纳入标尺线，并作为 proposal 的成功门槛之一；随机弃牌基线仍属提案 | `docs/evaluation.md` D8 |
 | B1 | 已定：零样本臂用 `L0` | `docs/evaluation.md` D12 |
 | B2 序列化编码 | **已定（2026-10-09）：结构化 JSON**；字段集暂不挑选；不做多套编码的对照臂 | `docs/decision-scope.md` U7、`TODO.md` #25 |
 | B3 few-shot | **待定**（另有已知障碍：AnyJev 官方声明它不支持在 `state` 里塞指令或示例，因此 few-shot 怎么实现需要专门验证） | 未纳入任何明细文档 |
@@ -170,6 +174,7 @@
 | B5 打分头 | **做**，定位为**诊断臂**，不作主结果 | `docs/model-and-training.md` D8 |
 | B6 LoRA | 暂定为 SFT 方式，超参数待调 | `docs/model-and-training.md` D3、U2 |
 | B7 FFT | **不做** | `docs/model-and-training.md` D6 |
+| B8 候选集重评 | **做**（作为一条对照轴，2026-10-09 新增） | `docs/evaluation.md` D13 |
 
 ---
 
@@ -189,6 +194,7 @@
 | 官方数字 | JevBench：Tacit-9B 0.823（+adaptive 0.887）、Tacit-4B 0.723（+adaptive 0.758）、Tacit-1.7B 0.619 |
 | ⚠️ 分数一致性 | 8B 与 1.7B 的分数在 GitHub README 与 PyPI 上不一致（0.736 / 0.749；0.619 / 0.623）→ **引用时须带页面与日期** |
 | 约束 | 必须能取到 logprobs；选项读取上限 26 项（弃牌候选 ≤ 14 种，够用） |
+| 相关一手工作 | ACL 2025《Inferring from Logits…》（免解码候选选择的最佳实践）——见 `knowledge/jev-anyjev.md` §2.8 |
 
 ### 8.2 Mortal（主参照）
 
@@ -200,7 +206,7 @@
 | 该权重文件 | `mortal.pth`（43 MB，推理专用，不能续训，SHA-256 已公开）；**`mortal.onnx`：`(obs, mask) → q values`，非法动作已置 `-inf`**；`grp.onnx`（顺位分布）；`tenpai.onnx`（他家中听牌判断） |
 | 该权重参数 | ResNet 40 block × 192 通道 + dueling DQN，11.3M 参数；obs v3 编码 |
 | 该权重训练 | 191,132 局凤凰桌牌谱，1 个 epoch，完成于 2023-03-25 |
-| 该权重局限 | 模型卡自述：**绝对强度未知**，从未与官方 Mortal 发布版 / akochan / 人类对比过 → 报告中不要称其为"官方 Mortal" |
+| 该权重局限 | 模型卡自述：**绝对强度未知**，从未与官方 Mortal 发布版 / akochan / 人类对比过；模型卡**未单独授予许可** → 报告中不要称其为"官方 Mortal" |
 | 输出语义 | `πτ(a\|s)`（softmax 动作概率）、`Q̂(s,a)`（Q 值）；官方 FAQ 提示非最优动作的 Q 值不一定可靠 |
 | 协议 | mjai 是**对局级事件流**，不是单点何切 API —— 需从牌谱开头把事件喂到当前决策点 |
 | 强度数字 | **没有任何可引用的绝对强度数字**（官方强度页只有自家模拟对战；作者 2022 年自述"超过 akochan、约与初版 Suphx 相当"；官方 AI 指南禁止 AI 进凤凰卓、且不受理 AI 专用 ID 申请） |
@@ -255,6 +261,7 @@
 ## 10. 来源
 
 - AnyJev：https://github.com/nokia-applied-research/AnyJev ｜ https://pypi.org/project/anyjev/ ｜ https://arxiv.org/abs/2610.00831
+- 免解码候选选择的最佳实践（ACL 2025，proposal [7]）：https://aclanthology.org/2025.acl-long.1589/
 - Mortal：https://github.com/Equim-chan/Mortal ｜ https://mortal.ekyu.moe/ ｜ 强度数据 https://mortal.ekyu.moe/perf/strength.html ｜ 权重说明 https://gist.github.com/Equim-chan/cf3f01735d5d98f1e7be02e94b288c56
 - Mortal 输出符号含义：https://github.com/Equim-chan/mjai-reviewer/blob/master/faq.md
 - Mortal 社区权重：https://huggingface.co/hhim8826/mortal3-b40c192

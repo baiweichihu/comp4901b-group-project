@@ -22,9 +22,9 @@
 | 13 | 核实 | 核实天凤条款中与使用方式相关的条目 | ☑ | 已核实，要点与项目对应处理见 `docs/DESIGN.md` §9 |
 | 14 | 核实 | 核实 HF 数据集 `hhim8826/tenhou-houou-mjai` 的实际行数、体积与可切分性 | ☑ | **已结案**（2026-10-08）：体积 = 24 shards 合计 6,751,867,634 字节 = 6.75 GB = 6.29 GiB，卡片两处数字是同一总量；可切分性实测（parquet / `iter_batches`）；单个 shard 实测 21,724 局，与按体积占比的估算法一致。逐局日期另有专条（#20） |
 | 15 | 组内 | 确认组内基本信息：成员姓名或代号、算力预算 | ☑ | **已定**（2026-10-09）：成员 = Linfeng Li / Haoyang Pan / Ka Wang Mui，署名格式 `LI, Linfeng; PAN, Haoyang; MUI, Ka Wang`；算力 = **Colab 为主**（`docs/model-and-training.md` D5）。分工见 `submit/proposal/proposal.tex` §7（数据准备与推理/参照通路 = Linfeng Li；模型训练 = Haoyang Pan；评测 = Ka Wang Mui；proposal、环境与报告 = 三人共同） |
-| 16 | 写作 | 写英文 Proposal（1–2 页，7 个固定标题），放到 `submit/` | ☑ | **已成型**（2026-10-09）：`submit/proposal/proposal.tex`，2 页、7 个固定标题。⚠️ `submit/proposal/proposal.pdf` 仍是旧稿，提交前需编译覆盖 |
-| 17 | 写作 | 写完后自检：对照 Minimum technical expectations | ☑ | 2026-10-09 完成一轮对照（`docs/Proposal-Requirements.md` §5）。本轮修正：补算力量级、dev 划分改为已定、licences 补两条（参照权重未授予许可、akochan 需署名）、引用题录与归属修正（[2][5][7][8]）并补 [10]–[12]。仍缺：Qwen3-4B / Qwen3.5-0.8B 的模型卡引用（待确认 HF 路径与 revision）；引用编号未按首现顺序（可选，未改） |
-| 18 | 提交 | 提交 Proposal | ☐ | 待编译 `proposal.pdf` |
+| 16 | 写作 | 写英文 Proposal（1–2 页，7 个固定标题），放到 `submit/` | ☑ | **已定稿并编译**（2026-10-09）：`submit/proposal/proposal.tex` + `proposal.pdf`，2 页、7 个固定标题、14 条引用。该目录只留 tex + 一份 pdf（旧稿 `CS4901B_project_proposal.pdf` 已由用户删除） |
+| 17 | 写作 | 写完后自检：对照 Minimum technical expectations | ☑ | 2026-10-09 两轮对照（`docs/Proposal-Requirements.md` §5）。第一轮修正：补算力量级、dev 划分改为已定、licences 补两条（参照权重未授予许可、akochan 需署名）、引用题录与归属修正（[2][5][7][8]）并补 [10]–[12]。第二轮（与另一稿合并）：保留 JSD、打分头诊断臂与 Evaluation practice 段，新增「候选集重评」对照轴（`evaluation.md` **D13**）与 `preference-flip rate`、按合法动作数分层；引用按首现顺序重排为 14 条（新增 ACL 2025 的 Ma et al. 为 [7]）；版面压到 margin 0.68in / linespread 0.93 以守住 2 页 |
+| 18 | 提交 | 提交 Proposal | ☑ | **已完成**（2026-10-09）：连同 `proposal.pdf`（2 页、7 个固定标题、14 条引用）提交到课程平台 |
 | 19 | 文档 | 修正文档中与事实不符之处 | ☑ | 已做：`docs/DESIGN.md` 重写为「概览 + 索引」；`TODO.md`、`README.md` 更新；`docs/` 下 5 个明细文档改为**全小写文件名**并同步了全部引用；`docs/data.md` 的「未决策」按阻塞原因重组；`docs/RELATED-WORK.md` 删除（外部事实汇编移出团队文档）。保留项：`docs/Proposal-Requirements.md` 的截止日期以 2026-10-09 为准。**2026-10-09 追加**：按 proposal 定稿同步了 `docs/DESIGN.md`、`docs/data.md`、`docs/decision-scope.md`、`docs/ROADMAP.md`、`README.md`、`docs/Proposal-Requirements.md`（日期出处） |
 | 20 | 实测 | 实测数据集是否含逐局日期 | ☑ | **已结案**（2026-10-08）：**没有逐局日期**。卡片 Schema 无时间戳列；实测 `start_game` 只有 `type` / `kyoku_first` / `aka_flag`，样本 16 种事件类型的字段并集无时间类字段。→ `docs/data.md` 方案 C 出局，方案 A 已选定（D6） |
 | 21 | 实测 | 实测 AnyJev 的 `L0` 开销，以及「同一 state 挂多个问题」是否共享一次 prefill | ☐ | 影响零样本臂的成本估算（`docs/evaluation.md` D12） |
@@ -33,3 +33,4 @@
 | 24 | 核实 | 核对另外两个 source 谱系（nanfeng / akochan-reviewer）的事件字段与拼写差异 | ☐ | 已有 `data/raw/tenhou-00015.parquet` 与 `tenhou-new-00001.parquet`，脚本为 `scripts/inspect_events.py`；需给脚本补 source 计数与事件顺序比对，见 `docs/data-format.md` §6 N1 |
 | 25 | 决策 | 确认状态序列化编码 | ☑ | **已定**（2026-10-09）：统一使用**结构化 JSON**；**字段集暂不挑选**（实现时再定）；**不做多套编码的对照臂** → `docs/DESIGN.md` §7 B2 原三候选结案，`docs/decision-scope.md` U7 改为「暂不挑选」 |
 | 26 | 决策 | 确认 dev 划分与 train 侧时间边界 | ☑ | **已定**（2026-10-09）：dev = **从 train 中切一小块**（规模与切法未定，暂不明确）；train 含 `tenhou_new` 的 2026 段（晚于 test 全部时段）**接受**，写进 limitations → `docs/data.md` D7、D8 |
+| 27 | 实现 | 候选集重评臂与对应指标 | ☐ | 当读取层对多个候选给出相近概率时，保留高置信子集、缩小选项集、用同一模型重决策一次；据 `docs/evaluation.md` **D13** 计算 `preference-flip rate` 并按合法动作数分层。依赖 #21（`L0` 开销实测）与 #23（参照输出通路）；proposal 已把它写成一条对照轴 |
