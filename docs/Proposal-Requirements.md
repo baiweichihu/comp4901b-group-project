@@ -12,6 +12,8 @@
 |---|---|---|---|
 | 2026-10-09 | Project proposal | 1–2 pages; question, related work, baseline, resources, and evaluation plan | 2% |
 
+> **日期出处（2026-10-09 记录）：** 本行日期取 **2026-10-09**（用户 2026-10-09 确认）。本机 `refs/COMP4901B_Course_Project_Overview.pdf` 该单元格印的是 `Oct. 1`；两份材料的其余里程碑日期（Sep. 24 / Oct. 29 / Nov. 24–26 / Dec. 4）一致，差异原因**未核实**。提交以 2026-10-09 为准。
+
 ---
 
 ## 2. 写作形式（PDF 第 2 页原文）

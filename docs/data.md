@@ -1,6 +1,6 @@
 # DATA —— 数据来源、划分与剔除规则
 
-**最后更新：** 2026-10-08  
+**最后更新：** 2026-10-09  
 **本文记录：** 只记录**已决策**项；**未决策**项在 §4 集中列出。  
 **上位文档：** `DESIGN.md` §3
 
@@ -16,13 +16,14 @@
 - D4 数据不进 git 仓库，放私有网盘
 - D5 不做玩家强度过滤 / 加权（数据集无强度字段，不可行）
 - D6 test 划分采用方案 A：按 `source` 切分，test = `tenhou_to_mjai` 全部
+- D7 train 侧接受 `tenhou_new` 的 2026 段（晚于 test 全部时段），写进 limitations
+- D8 dev 划分：从 train 中切一小块（规模与切法暂不明确）
 
 **未决策**
 
-- U2 train 侧的时间边界（`tenhou_new` 里晚于 test 的 2026 段是否排除）——卡在你表态
 - U4 派生数据的形式——卡在与其他文档一起定
 - U5 train 是否全量使用——卡在规模 / 算力未估
-- U6 dev 划分（课程要求 train / development / test 三分，现方案只切了 train / test）——卡在你表态
+- U6 dev 划分的规模与切法——已定「要切」，规模待定
 
 ---
 
@@ -54,7 +55,7 @@
 - **决策：** 数据（原始与派生）**不提交进 git 仓库**；仓库内只保留"复现配方"（下载脚本、过滤条件、摘要校验值）。数据集体积为数 GB 量级，放私有网盘。
 - **依据：** 体积（6 GB 量级）不适合 git；且见 D3。
 - **影响：** 仓库内必须有 `.gitignore` 覆盖数据目录——这样即使仓库将来误转为公开，数据也不会随之泄露。复现依赖"脚本 + 摘要"而不是"随仓库分发数据"。
-  - **现状（2026-10-08）：** `data/` 目前只加在 `.git/info/exclude`（**仅本机生效**），根目录 `.gitignore` 里**尚未**包含 `/data/`。要落这一条的原文，需在 `.gitignore` 补上。
+  - **现状（2026-10-09）：已落实。** 根目录 `.gitignore` 已加入 `/data/`（该文件随仓库走，任何克隆都生效）；`.git/info/exclude` 里另有一份（仅本机生效）。两条路径都在，重复不会造成问题。
 
 ### D5 不做玩家强度过滤 / 加权
 
@@ -78,7 +79,19 @@
 - **影响：**
   - **代价（须写进 limitations）：** `tenhou_to_mjai` 从 **2023-03-11** 起，而参照权重完成于 **2023-03-25**，中间 **15 天**无法从 test 中剔除。该 source 覆盖 **1027 天**，15 天约占 **1.46%**，即**约 7,000 局**。⚠️ 这是按"局数在时间上均匀分布"的**粗估**，实际可能偏离。
   - 备选数据源不启用（原 U3 据此结案）。
-  - train 侧还有一处时间边界待确认，见 §4 U2。
+  - train 侧的时间边界见 D7。
+
+### D7 train 侧接受「晚于 test 的 2026 段」
+
+- **决策：** train 保留 `tenhou_new` 的全部行——2023-01-01 – 03-10 **与** 2026-01-01 – 09-10 两段都进 train，不做剔除。（因无逐局日期，无法只取其中一段。）
+- **依据：** 对模仿学习不构成数据泄漏：test 只取 `tenhou_to_mjai`，与 train 的 2026 段无交集；受影响的只是"train 与 test 的时序关系"这一叙事，而不是标签泄漏。**用户 2026-10-09 表态接受。**
+- **影响：** 须在 limitations 里给审阅者一个说法：**train 含比 test 更晚的局**，这是缺逐局日期的直接后果。`submit/proposal/proposal.tex` §3 已按此写入。
+
+### D8 dev 划分：从 train 中切一小块
+
+- **决策：** 从 train 中切出一小块作 dev（**规模与切法未定，暂不明确**），用于调参，**不接触 test**。
+- **依据：** 课程最低技术要求写明 "a documented dataset or task suite with a train/development/test separation **when applicable**"（`docs/Proposal-Requirements.md` §5）；`model-and-training.md` U2（LoRA 超参）与 `evaluation.md` D12（`L0` 配置）的调参需要一个不接触 test 的集合。**用户 2026-10-09 表态：切一小块。**
+- **影响：** 原 U6 的"要不要切"一问结束；剩下的是**规模与切法**（见 §4.1 U6）。`submit/proposal/proposal.tex` §3 已写 "a small development split"。
 
 ---
 
@@ -98,7 +111,7 @@
 | source | 局数 | 时段 | 在 D6 下归属 |
 |---|---|---|---|
 | `nanfeng` | 1,392,097 | 2015-01-01 – 2022-12-31 | train |
-| `tenhou_new` | 148,497 | 2023-01-01 – 2023-03-10 **与** 2026-01-01 – 2026-09-10 | train（⚠️ 见 §4 U2） |
+| `tenhou_new` | 148,497 | 2023-01-01 – 2023-03-10 **与** 2026-01-01 – 2026-09-10 | train（**D7**：接受，晚于 test 的 2026 段不剔除） |
 | `dataset` | 78,636 | 较早的重叠抓取 | train |
 | `tenhou_to_mjai` | 501,724 | 2023-03-11 – 2025-12-31（连续） | **test** |
 
@@ -132,14 +145,13 @@
 
 | # | 事项 | 已知信息 | 需要什么才能定 |
 |---|---|---|---|
-| **U2** | **train 侧的时间边界**（划分方式本身已由 D6 确定） | train = 其余三个 source。其中 `tenhou_new` 混着 2023-01-01 – 03-10 **与 2026-01-01 – 09-10** 两段，后者**晚于 test 的全部时间**。因无逐局日期，无法只取其中一段 | 你判断是否接受"train 含比 test 更晚的局"。对模仿学习不构成数据泄漏，但需要一个能答复审阅者的说法 |
-| **U6** | **dev 划分** | 课程最低技术要求写明 "a documented dataset or task suite with a train/development/test separation **when applicable**"（`docs/Proposal-Requirements.md` §5）。D6 只给出 train / test 两划分；`model-and-training.md` U2（LoRA 超参）与 `evaluation.md` D12（`L0` 配置）的调参需要一个不接触 test 的集合 | 你判断是否从 train 中再切一小块作 dev（切多少、按对局切还是按 source 切），还是接受"只有 train / test"并在 limitations 里说明。原文的 "when applicable" 给了不切的余地 |
+| **U6** | **dev 划分的规模与切法** | 已定「从 train 切一小块」（D8，2026-10-09）。未定：切多少局、按对局切还是按 source 切 | 你给规模与切法；在此之前 proposal 只写 "a small development split" |
 
 ### 4.2 卡在上游项未定
 
 | # | 事项 | 已知信息 | 需要什么才能定 |
 |---|---|---|---|
-| **U4** | **派生数据的形式** | 未定：处理成什么中间格式（JSONL / Parquet / SQLite）、是否缓存状态序列化结果、缓存放哪 | 与 `model-and-training.md`、`evaluation.md` 一起定 |
+| **U4** | **派生数据的形式** | 未定：处理成什么中间格式（JSONL / Parquet / SQLite）、是否缓存状态序列化结果、缓存放哪 | 与 `model-and-training.md`、`evaluation.md` 一起定。**注意：** 喂给模型的**状态序列化编码已定 = 结构化 JSON**（`TODO.md` #25），本项问的是**派生数据的容器格式**，两者不是同一件事 |
 
 ### 4.3 卡在规模 / 算力未估
 

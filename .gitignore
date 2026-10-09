@@ -1,2 +1,5 @@
 # Python 字节码缓存（scripts/ 下的脚本运行时产生）
 /scripts/__pycache__/
+
+# 数据（原始与派生）：不公开、不进仓库（决策见 docs/data.md D3、D4）
+/data/

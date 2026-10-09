@@ -1,7 +1,7 @@
 # DESIGN —— 小模型 + AnyJev 走 AI 麻将路线
 
-**最后更新：** 2026-10-08  
-**状态：** 概览稿，尚未写实现代码  
+**最后更新：** 2026-10-09  
+**状态：** 概览稿，尚未写实现代码；Proposal 已成稿（`submit/proposal/proposal.tex`）  
 **规则：** 本文只给骨架、索引与外部事实。**各项细节以明细文档为准**（见 `README.md` 目录树）；正文若与明细文档冲突，以明细文档为准。
 
 ---
@@ -14,6 +14,8 @@
 |---|---|---|
 | 决策范围 | 研究对象 = 打牌（何切）；决策点 = 一次切牌之前的时刻；合法动作集 = 手牌中出现的牌种（手切与摸切不区分）；副露后与岭上纳入；**放弃立直宣言**；非打牌决策不建模 | `decision-scope.md` D1–D9 |
 | 数据 | 来源 = HF `hhim8826/tenhou-houou-mjai`；test 采用**方案 A**（= `source == 'tenhou_to_mjai'`，501,724 局），据此排除 Mortal 参照权重的训练窗口（宁多弃不少弃）；牌谱与派生数据不公开、不进 git；**不做玩家强度过滤**（数据集无强度字段） | `data.md` D1–D6 |
+| 划分 | **dev = 从 train 中切一小块**（规模与切法暂不明确）；train 含 `tenhou_new` 的 2026 段（晚于 test 全部时段）**接受**，写进 limitations | `data.md` D7、D8 |
+| 编码与字段 | 状态序列化**统一使用结构化 JSON**；字段集**暂不挑选**（实现时再定）；**不做多套编码的对照臂** | `decision-scope.md` U7 |
 | 标签 | 训练标签 = **人类弃牌**；**Mortal 不参与训练**；损失只在打牌决策点上计算；**不做玩家强度过滤**；**不做标签去噪** | `labels.md` D1–D5 |
 | 模型与训练 | Base = **Qwen3-4B**；备选 Qwen3.5-0.8B；SFT **暂定 LoRA**；**不做 FFT**；做打分头诊断臂；训练循环自己写 | `model-and-training.md` D1–D9 |
 | 评测 | 主标准 = Mortal（参照策略）；口径 = 对 Mortal 决策的贴合度；指标 = top-1（主）/ top-k / top-p / MRR / JSD；akochan 只贡献 top-1 与 top-k；**不做 arena 类强度评测** | `evaluation.md` D1–D12 |
@@ -23,20 +25,20 @@
 
 **本轮新事实与已结案项（2026-10-08 实测，详见 `data-format.md`）：** 数据集**没有逐局日期**、**没有玩家强度字段**（`start_game` 只有 `type` / `kyoku_first` / `aka_flag`）；体积 = 6,751,867,634 字节（6.75 GB = 6.29 GiB，卡片两处数字同源）。由此 `data.md` U1 选定**方案 A**（记为 D6）、U3 随之结案；`data.md` 的强度过滤项与 `labels.md` U2（强度过滤）、`labels.md` U4（去噪）**结案**；`TODO.md` #14、#20 **结案**。
 
+**2026-10-09 追加结案：** ①`data.md` U2（train 侧时间边界）——接受 train 含 2026 段，写进 limitations（记为 D7）；②`data.md` U6（dev 划分）——**从 train 切一小块**，规模与切法暂不明确（记为 D8）；③状态序列化编码定为**结构化 JSON**、字段集暂不挑选、不做多套编码对照（`TODO.md` #25）；④算力口径为 **Colab 为主**（同 `model-and-training.md` D5）；⑤Proposal 定稿（7 个固定标题、2 页），算力量级为其新增内容。
+
 | 事项 | 卡在哪 | 出处 |
 |---|---|---|
-| train 侧的时间边界（`tenhou_new` 里 2026 段是否排除） | **你表态** | `data.md` U2 |
-| dev 划分（课程要求 train / development / test 三分，现方案只切了 train / test） | **你表态** | `data.md` U6 |
-| train / test 划分方式、备选数据源、派生数据形式 | 上游项未定 | `data.md` U2–U4 |
+| dev 划分的规模与切法 | **待定**（已定"要切"） | `data.md` U6 |
+| 派生的中间数据形式 | 上游项未定 | `data.md` U4 |
 | train 是否全量使用 | 决策点总数与算力未估 | `data.md` U5 |
 | 是否保留「Mortal 标签」对照臂、是否用软标签 | 待定 | `labels.md` U1、U5 |
 | LoRA 超参数、精度策略（是否 QLoRA） | 训练时才定 | `model-and-training.md` U2、U6 |
 | top-k 的 k、top-p 的 p 取值 | 尚未看过概率分布形态 | `evaluation.md` U1 |
 | test 规模 | 算力未估 | `evaluation.md` U2 |
 | 参照输出的获取方式（含 v4.1 能否批量） | 字段已实测，消费方式待实现验证 | `evaluation.md` U3 |
-| 状态 schema 的字段集 | 字段清单已就绪，待挑选与命名 | `decision-scope.md` U7 |
-| 组内分工（who owns each part） | 组内信息，卡 Proposal 的 Work plan | `TODO.md` #15 |
-| 算力预算 | 不再阻塞 Proposal（自检句已删）；仍影响 test 规模与 train 是否全量 | `TODO.md` #22 |
+| 状态 schema 的字段集 | **暂不挑选**（编码已定为结构化 JSON） | `decision-scope.md` U7 |
+| 算力预算 | 量级已给出（`submit/proposal/proposal.tex` §6：~10⁹ 打牌事件、`L0` 每决策 K 次 prefill）；精确数仍影响 test 规模与 train 是否全量 | `TODO.md` #22 |
 
 ---
 
@@ -65,7 +67,7 @@
 
 | 组件 | 设定 |
 |---|---|
-| **X** | 结构化场况（自摸牌、手牌、牌河、副露、宝牌、点数、巡目、场况等；字段集未定，见 `decision-scope.md` U7） |
+| **X** | 结构化场况（自摸牌、手牌、牌河、副露、宝牌、点数、巡目、场况等；**编码统一为结构化 JSON**，字段集暂不挑选，见 `decision-scope.md` U7） |
 | **y** | **人类弃牌**（train 标签，见 `labels.md` D1） |
 | **Base** | **Qwen3-4B** + **AnyJev 作为读取层**：把候选牌当选项，从 next-token logits 读出概率分布 |
 | **训练** | 在 train 牌谱上做 SFT，**暂定 LoRA**；不做 FFT（`model-and-training.md` D3、D6） |
@@ -86,6 +88,8 @@
 **来源（D1）：** HF `hhim8826/tenhou-houou-mjai`——天凤凤凰卓牌谱，Parquet，`events` 为 mjai 事件流；**2,120,954 局**（= 去重后 1,619,230 + `tenhou_to_mjai` 501,724），2015-01-01 – 2026-09-10 连续；四人、全带赤牌；已删 `names`、原 log id 换成内容哈希。
 
 **剔除（D2）：** test 划分排除 Mortal 参照权重（v3）训练数据的时间窗，**宁多弃不少弃**。**已确认数据集没有逐局日期**（2026-10-08 实测），故采用**方案 A**：test = `source == 'tenhou_to_mjai'`（501,724 局），train = 其余三个 source。代价是 test 中约 **1.46%（约 7,000 局）**落在参照权重的训练窗口内（2023-03-11 – 03-25 那 15 天无法剔除），须写进 limitations。见 `data.md` D6、§3。
+
+**划分（D6–D8）：** test = 方案 A（501,724 局，2023-03-11 – 2025-12-31）；train = 其余三个 source（1,619,230 局），并**从 train 中切一小块作 dev**（规模与切法暂不明确）。train 含 `tenhou_new` 的 **2026-01-01 – 2026-09-10** 一段，**晚于 test 的全部时段**；因无逐局日期无法只取一段，已决定**接受**并写进 limitations（`data.md` D7、D8）。
 
 **发布（D3、D4）：** 牌谱与派生数据**不公开**、**不进 git**；仓库只保留"复现配方"（下载脚本、过滤条件、摘要校验值），数据放私有网盘。
 
@@ -108,7 +112,7 @@
 | 方式（D3、D6） | SFT **暂定 LoRA**；**不做 FFT** |
 | 训练侧因子（D4） | 「聚类 / 不聚类」——两个模型作对照（方案 A：样本加权） |
 | 诊断臂（D8） | 做「打分头」（冻结 Base，只训一个小排序头） |
-| 算力（D5） | **统一使用 Colab**（免费版）；队员本机跑不了本项目的训练与推理 |
+| 算力（D5） | **Colab 为主**（免费版）；队员本机跑不了本项目的训练与推理 |
 | 实现（D9、D7） | 训练循环自己写，不用现成框架；不自行处理序列长度 |
 
 **为什么必须本地跑开源权重：** 评测要读 next-token logprobs，闭源 API 不适用。
@@ -143,7 +147,7 @@
 |---|---|
 | B0 | 随机弃牌 / 牌效启发式（不用 LLM，先跑出来当刻度） |
 | B1 | Base 零样本：`raw` 模式 vs **`L0` 模式** |
-| B2 | 序列化编码（扁平文本 / 结构化 JSON / 紧凑定长） |
+| B2 | 序列化编码：**已定 = 结构化 JSON**（不做多套编码的对照） |
 | B3 | few-shot（示例取自 train 划分） |
 | B4 | 工具增强（把向听数 / 进张计算结果一并喂入） |
 | B5 | 只训打分头（冻结 Base，训一个小排序头） |
@@ -152,7 +156,7 @@
 
 关键要求：**保留 B1 零样本臂**，否则后面各层的收益没有基准。
 
-### 7.1 各层现状（2026-10-08）
+### 7.1 各层现状（2026-10-09）
 
 **阶梯本身是提案，不是决策。** 各层的取舍分散在明细文档里，下表是索引。
 
@@ -160,7 +164,7 @@
 |---|---|---|
 | B0 | 「牌效启发式 vs Mortal」已纳入标尺线；随机弃牌基线仍属提案 | `docs/evaluation.md` D8 |
 | B1 | 已定：零样本臂用 `L0` | `docs/evaluation.md` D12 |
-| B2 序列化编码 | **待定** | 与 `docs/decision-scope.md` U7（状态 schema 字段集）相关 |
+| B2 序列化编码 | **已定（2026-10-09）：结构化 JSON**；字段集暂不挑选；不做多套编码的对照臂 | `docs/decision-scope.md` U7、`TODO.md` #25 |
 | B3 few-shot | **待定**（另有已知障碍：AnyJev 官方声明它不支持在 `state` 里塞指令或示例，因此 few-shot 怎么实现需要专门验证） | 未纳入任何明细文档 |
 | B4 工具增强 | **待定** | 未纳入任何明细文档 |
 | B5 打分头 | **做**，定位为**诊断臂**，不作主结果 | `docs/model-and-training.md` D8 |
@@ -178,7 +182,7 @@
 | 出处 | Nokia Applied Research + 腾讯混元 + 香港理工大学 |
 | 地址 | GitHub `nokia-applied-research/AnyJev`；PyPI `anyjev` |
 | 许可 | Apache-2.0（README 明示 "Not affiliated with TypeSafe AI or Jev"） |
-| 论文 | arXiv 2610.00831（仓库引用） |
+| 论文 | arXiv 2610.00831（仓库引用；v1 2026-09-30，作者 Jiamu Zhang 等 9 人） |
 | 机制 | 从 next-token logits 直接读 choice / yes_no / score，不做文本解析 |
 | 模式 | `raw`（直接 softmax）；**`L0`（K 次选项轮换 + 去标签先验，无需标签）** |
 | 自蒸馏权重 | HF `morriszjm/tacit-*`：1.7B / 2B / 4B / 8B / 9B（Qwen3 / Qwen3.5 基座） |
@@ -250,7 +254,7 @@
 
 ## 10. 来源
 
-- AnyJev：https://github.com/nokia-applied-research/AnyJev ｜ https://pypi.org/project/anyjev/
+- AnyJev：https://github.com/nokia-applied-research/AnyJev ｜ https://pypi.org/project/anyjev/ ｜ https://arxiv.org/abs/2610.00831
 - Mortal：https://github.com/Equim-chan/Mortal ｜ https://mortal.ekyu.moe/ ｜ 强度数据 https://mortal.ekyu.moe/perf/strength.html ｜ 权重说明 https://gist.github.com/Equim-chan/cf3f01735d5d98f1e7be02e94b288c56
 - Mortal 输出符号含义：https://github.com/Equim-chan/mjai-reviewer/blob/master/faq.md
 - Mortal 社区权重：https://huggingface.co/hhim8826/mortal3-b40c192

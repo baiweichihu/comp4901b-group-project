@@ -1,6 +1,6 @@
 # ROADMAP —— 从 Proposal 到最终报告的实施步骤
 
-**最后更新：** 2026-10-08  
+**最后更新：** 2026-10-09  
 **本文用途：** 讨论分工用的**步骤总表**。只列"要做什么、产出什么、依赖什么、卡在哪"，**不写决策依据**（依据见各明细文档），**也不指派负责人**。  
 **上位文档：** `DESIGN.md`；当前阶段的逐条待办见 `TODO.md`。
 
@@ -15,10 +15,10 @@
 - §3 是横切事项；
 - "卡在哪"一列指向具体的未决策项或未做实测；**有卡点不等于该块不能开工**。
 
-**进度（2026-10-08）**
+**进度（2026-10-09）**
 
-- 七个大块均未完成；
-- A（Proposal）是当前唯一带截止日期的块，截止 2026-10-09；
+- **A（Proposal）已定稿**（`submit/proposal/proposal.tex`，2 页、7 个固定标题；`proposal.pdf` 待编译覆盖）；
+- 其余六个大块（B–G）均未完成；
 - B（环境与依赖准备）与 C（数据预处理）互不依赖，可并行；
 - D 内部的两条支线（AnyJev 读取层 / Mortal 与 akochan 参照输出）互不依赖，也可并行。
 
@@ -28,9 +28,9 @@
 
 | 块 | 内容 | 产出物 | 前置 | 卡在哪 | 相关文档 |
 |---|---|---|---|---|---|
-| **A** | Proposal | 1–2 页英文 proposal | — | 组内分工 | `Proposal-Requirements.md` §1–§3、§5 |
+| **A** | Proposal | 1–2 页英文 proposal | — | 无（分工已定，`TODO.md` #15）。余：编译 `proposal.pdf` | `Proposal-Requirements.md` §1–§3、§5 |
 | **B** | 环境与依赖准备 | 环境脚本 + 版本记录 | 可与 C 并行 | 本机无 GPU；目标环境未实测 | `model-and-training.md` D5、§3 |
-| **C** | 数据预处理 | 决策点数据集 + 序列化器 + 复现配方 | B（序列化结果要能被 tokenizer 接受） | 字段集与编码形式未定 | `data.md`、`decision-scope.md`、`data-format.md` |
+| **C** | 数据预处理 | 决策点数据集 + 序列化器 + 复现配方 | B（序列化结果要能被 tokenizer 接受） | dev 的规模与切法未定 | `data.md`、`decision-scope.md`、`data-format.md` |
 | **D** | 推理与参照通路 | 单点推理接口 + 开销实测 + 参照排序与分布 | C | `L0` 开销未实测；mjai 消费方式待验证 | `evaluation.md` D12、D3、D6、D8、U3 |
 | **E** | 模型训练 | 基线数字 + 微调权重 + 训练日志 | D | LoRA 超参；精度策略 | `model-and-training.md` D3、D4、D8、U2、U6 |
 | **F** | 模型评估 | raw 结果 + 指标表 | E | k / p 取值；test 规模 | `evaluation.md` D7、D11、U1、U2 |
@@ -44,19 +44,21 @@
 
 **目标：** 把已定方案写成课程要求的 1–2 页英文 proposal。
 
+**状态（2026-10-09）：已定稿。** `submit/proposal/proposal.tex` 已按 7 个固定标题成稿（2 页），并完成一轮对照 Minimum technical expectations 的自检（`TODO.md` #17）。**余下一步是编译 `proposal.pdf` 覆盖旧稿**（`TODO.md` #18）。
+
 **要做的事**
 
 - 按 `Proposal-Requirements.md` §3 的 7 个固定标题组织内容；
-- `Work plan` 一节需要"who owns each part"，因此需要组内分工（`TODO.md` #15）；
-- `Related work` 的素材在 `knowledge/evaluation-and-prior-art.md`（本机目录）与 `evaluation.md` §4.1，需整理成英文段落；
-- `Resources and risks` 需给算力的量级说法（精确预算不再是硬要求）；
+- `Work plan` 一节需要"who owns each part"（已定，`TODO.md` #15）；
+- `Related work` 的素材取自 `knowledge/evaluation-and-prior-art.md`（本机目录）与 `evaluation.md` §4.1；
+- `Resources and risks` 需给算力的量级说法（已在 §6 给出）；
 - 写完对照 Minimum technical expectations 自检（`Proposal-Requirements.md` §5）。
 
-**产出物：** `submit/` 下的英文 proposal。
+**产出物：** `submit/` 下的英文 proposal（交付源为 `proposal.tex`）。
 
 **出口判据：** 提交完成（`TODO.md` #18）。
 
-**卡在哪：** 组内分工（`TODO.md` #15）。
+**卡在哪：** 无（只差编译与提交）。
 
 ---
 
@@ -85,15 +87,15 @@
 
 **要做的事**
 
-- **获取与划分：** 下载 24 个 shards；按 `source` 列切分 train / test（test = `tenhou_to_mjai` 501,724 局，train = 其余三个 source 1,619,230 局）；记录所用 shard 的 SHA-256；补 `.gitignore` 覆盖 `/data/`；
+- **获取与划分：** 下载 24 个 shards；按 `source` 列切分 train / test（test = `tenhou_to_mjai` 501,724 局，train = 其余三个 source 1,619,230 局）；**从 train 中再切一小块作 dev**（规模与切法未定，`data.md` U6 / D8）；记录所用 shard 的 SHA-256；补 `.gitignore` 覆盖 `/data/`；
 - **决策点抽取：** 按 `decision-scope.md` D1–D9 取切牌时刻（含副露后与岭上），过滤"合法动作数 > 1"（按牌种去重计数），记录巡目 / 家是否副露过 / 是否岭上三项情境标签，并统计决策点总数；
-- **状态序列化：** 挑选进 schema 的字段（同文件 U7）；定编码形式（`DESIGN.md` §7.1 B2）；定派生数据形式与是否缓存（`data.md` U4）。
+- **状态序列化：** 按 `decision-scope.md` D10 统一**结构化 JSON**编码；字段集**暂不挑选**（同文件 U7）；定派生数据的容器形式与是否缓存（`data.md` U4）。
 
 **产出物：** 决策点数据集 + 序列化器 + 复现配方。
 
-**出口判据：** 能按脚本从零重建 train / test 且局数与文档相符；决策点总数统计出来且抽样核对无误；同一决策点可稳定复现同一序列化结果。
+**出口判据：** 能按脚本从零重建 train / dev / test 且局数与文档相符；决策点总数统计出来且抽样核对无误；同一决策点可稳定复现同一序列化结果。
 
-**卡在哪：** 字段集与编码形式未定；train 侧时间边界（`data.md` U2）；决策点总数未统计。
+**卡在哪：** dev 的规模与切法（`data.md` U6）；字段集（`decision-scope.md` U7，已定"暂不挑选"）；派生数据形式（`data.md` U4）；决策点总数未统计。
 
 ---
 
@@ -174,7 +176,7 @@
 ### 3.1 合规
 
 - 牌谱与任何派生数据不公开、不进 git；公开物中的示例需用人工合成的假手牌（`data.md` D3）。
-- Mortal 用的是第三方权重，报告中需记录来源、版本与 SHA-256，并如实声明它不是官方发布版（`DESIGN.md` §9）。
+- Mortal 用的是第三方权重（模型卡未单独授予许可），报告中需记录来源、版本与 SHA-256，并如实声明它不是官方发布版（`DESIGN.md` §9）。
 - 使用 akochan 的输出时需注明"使用了 akochan"（`evaluation.md` §5）。
 - 项目不从天凤下载牌谱（`DESIGN.md` §9）。
 
@@ -187,12 +189,12 @@
 
 - Colab 免费版：单次会话上限 12 小时，资源不保证，限额不公布（`model-and-training.md` §3）。
 - 零样本臂用 `L0`，其单点推理成本是选项数的 K 倍，估算需按此计（`evaluation.md` D12）。
-- 精确预算已不再是 Proposal 的硬要求（`Proposal-Requirements.md` §4），但 `F` 的 test 规模与 `E` 的训练规模仍取决于量级估计。
+- **量级已给出**（2026-10-09，`submit/proposal/proposal.tex` §6）：1000 局抽样 509 打牌/局 → 语料约 1.1×10⁹ 个打牌事件（粗上界），故全量零样本读出不可行。精确的决策点总数与单点开销仍待实测，它决定 F 的 test 规模与 E 的训练规模。
 
 ### 3.4 组内分工
 
 - 本文件不指派负责人，只提供可切分的工作单元与依赖关系。
-- 需要组内确定的信息：成员、who owns each part（`TODO.md` #15）。
+- **分工已定**（2026-10-09，`TODO.md` #15）：数据准备与推理/参照通路 = Linfeng Li；模型训练 = Haoyang Pan；评测 = Ka Wang Mui；proposal、环境与报告 = 三人共同。
 
 ---
 
@@ -202,3 +204,4 @@
 - `docs/decision-scope.md`、`docs/data.md`、`docs/data-format.md`、`docs/labels.md`、`docs/model-and-training.md`、`docs/evaluation.md`
 - `docs/Proposal-Requirements.md`（课程 PDF 摘录）
 - `TODO.md`（Proposal 阶段任务清单）
+- `submit/proposal/proposal.tex`（Proposal 定稿）
