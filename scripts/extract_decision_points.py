@@ -27,6 +27,7 @@
   杠子开示确认时立即显示杠宝牌，第 2 章第 5 条要求明示杠子后才能摸岭上牌，故到打牌时
   新宝牌指示牌已经可见。数据里 `dataset` / `tenhou_new` 把它记在打牌之后（摸→打→dora），
   这里在打牌处向后看一条事件补上，使四个 source 的语义一致。
+- **暗杠不算公开信息**：他家的暗杠只暴露「存在一个暗杠」，`tiles` 输出为 `null`；自家暗杠照常给出牌面。
 - 若打出的牌不在重放出的手牌里，判定该局重放有误：该局作废并计数，不静默出错。
 """
 
@@ -251,6 +252,17 @@ class Extractor:
         return ok
 
     def _emit_sample(self, row, state, kyoku_index, actor, pai, types_in_hand, extra_dora):
+        # 暗杠不算公开信息：他家的暗杠只暴露「有一个暗杠」，不暴露牌面
+        melds_view = []
+        for seat in range(4):
+            seat_melds = []
+            for m in state.melds[seat]:
+                if m["type"] == "ankan" and seat != actor:
+                    seat_melds.append({"type": "ankan", "tiles": None})
+                else:
+                    seat_melds.append(m)
+            melds_view.append(seat_melds)
+
         self.emit(
             {
                 "schema": "v0",
@@ -267,7 +279,7 @@ class Extractor:
                     "scores": state.scores,
                     "turn": len(state.discards[actor]) + 1,
                     "tehai": sort_tiles(state.hands[actor]),
-                    "melds": state.melds,
+                    "melds": melds_view,
                     "discards": state.discards,
                     "dora_markers": state.dora_markers + extra_dora,
                     "reach": state.reach,
