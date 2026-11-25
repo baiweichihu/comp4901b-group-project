@@ -130,7 +130,23 @@ def main() -> None:
     parser.add_argument("--level", default="L0", choices=["raw", "L0"])
     parser.add_argument("--out", default="", help="结果写到哪里（JSONL，可选）")
     parser.add_argument("--topk", default="1,3,5", help="要报告哪几个 top-k")
+    parser.add_argument("--dump-prompt", action="store_true", help="只打印渲染出的状态与选项，不跑模型")
     args = parser.parse_args()
+
+    if args.dump_prompt:
+        data_path = Path(args.data)
+        opener = gzip.open if data_path.suffix == ".gz" else open
+        with opener(data_path, "rt", encoding="utf-8") as fh:
+            for i, line in enumerate(fh):
+                if i >= 3:
+                    break
+                sample = json.loads(line)
+                print(f"===== sample {i} =====")
+                print(build_state(sample))
+                print(f"\n[question] {build_question_text(sample)}")
+                print(f"[options] {sample['legal']}")
+                print(f"[label] {sample['label']}\n")
+        return
 
     if args.backend == "mock":
         readout = MockReadout()
