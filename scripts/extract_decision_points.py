@@ -23,6 +23,10 @@
 - 「牌种」= 去掉赤牌 r 后缀后的牌（5mr 与 5m 同属 5m）。合法动作数按牌种去重计数。
 - 决策点 = 某人打牌之前的时刻，且其手牌牌种数 > 1（`docs/decision-scope.md` D8）。
 - 立直宣言（reach 事件）后即视为已立直；杠后立即摸打的打牌标记为岭上。
+- **杠后新宝牌统一按「杠一成立即公开」处理**：M 联赛规则第 4 章第 5 条第 5 项要求
+  杠子开示确认时立即显示杠宝牌，第 2 章第 5 条要求明示杠子后才能摸岭上牌，故到打牌时
+  新宝牌指示牌已经可见。数据里 `dataset` / `tenhou_new` 把它记在打牌之后（摸→打→dora），
+  这里在打牌处向后看一条事件补上，使四个 source 的语义一致。
 - 若打出的牌不在重放出的手牌里，判定该局重放有误：该局作废并计数，不静默出错。
 """
 
@@ -84,6 +88,7 @@ class KyokuState:
         self.reach = [False] * 4                 # 立直宣言后即置 True
         self.rinshan = [False] * 4               # 本次打牌是否岭上
         self.just_melded = [False] * 4           # 本次打牌是否紧跟自家鸣牌
+        self.pending_kan_dora = 0                # 已杠、但牌谱里还没出现对应 dora 事件的次数
 
 
 class Extractor:
@@ -98,6 +103,7 @@ class Extractor:
         self.bad_games = 0
         self.dahai_total = 0
         self.no_legal = 0
+        self.preview_dora = 0   # 靠向后看一条事件补进新宝牌的样本数
         self.by_n_legal = {}
         self._fh = None
 
@@ -137,7 +143,7 @@ class Extractor:
         kyoku_index = -1
         ok = True
 
-        for ev in events:
+        for i, ev in enumerate(events):
             t = ev["type"]
 
             if t == "start_kyoku":
@@ -163,7 +169,16 @@ class Extractor:
                 types_in_hand = {tile_type(x) for x in hand}
                 n_legal = len(types_in_hand)
                 if n_legal > 1 and pai in hand:
-                    self._emit_sample(row, state, kyoku_index, actor, pai, types_in_hand)
+                    # 杠已成立、但牌谱把新宝牌记在这张打牌之后：按规则视为此刻已公开
+                    preview = []
+                    if (
+                        state.pending_kan_dora > 0
+                        and i + 1 < len(events)
+                        and events[i + 1]["type"] == "dora"
+                    ):
+                        preview = [events[i + 1]["dora_marker"]]
+                        self.preview_dora += 1
+                    self._emit_sample(row, state, kyoku_index, actor, pai, types_in_hand, preview)
                     if self.full:
                         return ok
                 elif n_legal <= 1:
@@ -194,6 +209,7 @@ class Extractor:
                 state.just_melded[actor] = True
                 if t == "daiminkan":
                     state.rinshan[actor] = True
+                    state.pending_kan_dora += 1
                 continue
 
             if t == "ankan":
@@ -203,6 +219,7 @@ class Extractor:
                         state.hands[actor].remove(c)
                 state.melds[actor].append({"type": "ankan", "tiles": sort_tiles(list(ev["consumed"])), "from": actor})
                 state.rinshan[actor] = True
+                state.pending_kan_dora += 1
                 continue
 
             if t == "kakan":
@@ -215,10 +232,12 @@ class Extractor:
                     break
                 state.melds[actor].append({"type": "kakan", "tiles": sort_tiles(list(ev["consumed"]) + [pai]), "from": actor})
                 state.rinshan[actor] = True
+                state.pending_kan_dora += 1
                 continue
 
             if t == "dora":
                 state.dora_markers.append(ev["dora_marker"])
+                state.pending_kan_dora = max(0, state.pending_kan_dora - 1)
                 continue
 
             if t == "reach":
@@ -231,7 +250,7 @@ class Extractor:
 
         return ok
 
-    def _emit_sample(self, row, state, kyoku_index, actor, pai, types_in_hand):
+    def _emit_sample(self, row, state, kyoku_index, actor, pai, types_in_hand, extra_dora):
         self.emit(
             {
                 "schema": "v0",
@@ -250,7 +269,7 @@ class Extractor:
                     "tehai": sort_tiles(state.hands[actor]),
                     "melds": state.melds,
                     "discards": state.discards,
-                    "dora_markers": state.dora_markers,
+                    "dora_markers": state.dora_markers + extra_dora,
                     "reach": state.reach,
                     "rinshan": state.rinshan[actor],
                     "after_meld": state.just_melded[actor],
@@ -321,7 +340,7 @@ def run(args) -> None:
     print("\n=== 汇总 ===")
     print(f"扫描局数：{ex.games_seen}（成功重放 {ex.games_used}，作废 {ex.bad_games}）")
     print(f"打牌事件：{ex.dahai_total}（其中合法动作数 ≤ 1 的 {ex.no_legal} 个不计入）")
-    print(f"样本数：{ex.samples}")
+    print(f"样本数：{ex.samples}（其中 {ex.preview_dora} 个补入了记在打牌之后的杠宝牌）")
     if ex.games_used:
         print(f"平均样本/局：{ex.samples / ex.games_used:.1f}")
     print(f"合法动作数分布：{dict(sorted(ex.by_n_legal.items()))}")
