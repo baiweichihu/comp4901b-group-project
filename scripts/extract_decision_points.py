@@ -93,7 +93,8 @@ class KyokuState:
         self.rinshan = [False] * 4               # 本次打牌是否岭上
         self.just_melded = [False] * 4           # 本次打牌是否紧跟自家鸣牌
         self.pending_kan_dora = 0                # 已杠、但牌谱里还没出现对应 dora 事件的次数
-        self.disc_seq = [0, 0, 0, 0]             # 每家累计打出次数（不因鸣牌回退，用于和参照输出对齐）
+        self.disc_seq = [0, 0, 0, 0]             # 每家累计打出次数（不因鸣牌回退）
+        self.dec_seq = [0, 0, 0, 0]              # 每家已产出的决策点序号；杠会让它比 disc_seq 多走一步
         # 食替（喰い替え）禁止：鸣牌后本巡不能打的牌种。打出后清空。
         self.forbidden = [set() for _ in range(4)]
 
@@ -172,6 +173,8 @@ class Extractor:
                 pai = ev["pai"]
                 hand = state.hands[actor]
                 self.dahai_total += 1
+                # 每一次打牌都是一个决策点（无论是否产出样本），序号据此递增
+                state.dec_seq[actor] += 1
 
                 # ---- 决策点判定 ----
                 # 扣掉食替禁止的牌种：鸣牌后本巡不能打所鸣之牌、以及筋方向那张
@@ -189,7 +192,9 @@ class Extractor:
                     ):
                         preview = [events[i + 1]["dora_marker"]]
                         self.preview_dora += 1
-                    self._emit_sample(row, state, kyoku_index, actor, pai, types_in_hand, preview)
+                    self._emit_sample(
+                        row, state, kyoku_index, actor, pai, types_in_hand, preview, state.dec_seq[actor]
+                    )
                     if self.full:
                         return ok
                 elif n_legal <= 1:
@@ -273,7 +278,7 @@ class Extractor:
 
         return ok
 
-    def _emit_sample(self, row, state, kyoku_index, actor, pai, types_in_hand, extra_dora):
+    def _emit_sample(self, row, state, kyoku_index, actor, pai, types_in_hand, extra_dora, dec_seq):
         # 暗杠不算公开信息：他家的暗杠只暴露「有一个暗杠」，不暴露牌面
         melds_view = []
         for seat in range(4):
@@ -316,6 +321,8 @@ class Extractor:
                     "kyoku_first": row.get("kyoku_first", 0),
                     # 这一手是该家在本局的第几次打出（1 开始，不因鸣牌回退）
                     "disc_seq": state.disc_seq[actor] + 1,
+                    # 这一手是该家在本局的第几个决策点（杠前后会是两个不同的点，用它做唯一键）
+                    "dec_seq": dec_seq,
                 },
             }
         )

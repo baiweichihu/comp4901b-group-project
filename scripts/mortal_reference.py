@@ -63,7 +63,8 @@ def main() -> None:
         with open(args.keys, encoding="utf-8") as fh:
             for line in fh:
                 s = json.loads(line)
-                seq = s.get("meta", {}).get("disc_seq") or s["input"]["turn"]
+                meta = s.get("meta", {})
+                seq = meta.get("disc_seq") or s["input"]["turn"]
                 keys.add((s["game_id"], s["kyoku_index"], s["input"]["self"], seq))
         print(f"目标决策点 {len(keys)} 个", flush=True)
 
@@ -99,6 +100,7 @@ def main() -> None:
                 if ev["type"] == "start_kyoku":
                     kyoku_index += 1
                     disc_count = [0, 0, 0, 0]
+                    dec_count = [0, 0, 0, 0]
                     pending.clear()
 
                 # 打牌事件：把之前捕获的决策点补上标签
@@ -110,6 +112,12 @@ def main() -> None:
                         of.write(json.dumps(rec, ensure_ascii=False) + "\n")
                         n_points += 1
                     disc_count[seat] += 1
+
+                # 该家选择「杠」而不是打牌：先前捕获的「可打牌」不是本局的打牌决策，作废
+                if ev["type"] in ("ankan", "kakan", "daiminkan"):
+                    pending.pop(ev["actor"], None)
+                elif ev["type"] in ("hora", "ryukyoku"):
+                    pending.clear()
 
                 # 推进 4 个状态
                 payload = json.dumps(ev, ensure_ascii=False)
@@ -123,30 +131,36 @@ def main() -> None:
                 for seat, cans in enumerate(cans_list):
                     if not cans.can_discard or seat in pending:
                         continue
+                    # 键用「该家累计打出次数 + 1」，与抽取脚本的 disc_seq 一致；
+                    # 杠不产生弃牌，故不会与杠后那次打牌撞键（杠前的待用记录已在上面作废）
+                    turn = disc_count[seat] + 1
                     if keys is not None and (
-                        game["game_id"], kyoku_index, seat, disc_count[seat] + 1
+                        game["game_id"], kyoku_index, seat, turn
                     ) not in keys:
                         continue
                     st = states[seat]
                     obs, mask = st.encode_obs(3, False)
-                    q = sess.run(None, {"obs": obs[None], "mask": mask[None]})[0][0]
                     legal = np.zeros(34, dtype=bool)
-                    tile_q = q[:34].astype(np.float64).copy()
                     for i in range(34):
                         legal[i] = bool(mask[i])
                     for aka_idx, tile_idx in AKA_TO_TILE.items():
                         if mask[aka_idx]:
                             legal[tile_idx] = True
-                            tile_q[tile_idx] = max(tile_q[tile_idx], float(q[aka_idx]))
                     if legal.sum() < 2:
                         continue
+                    # 推理只跑目标决策点：否则 3000 局要跑上百万次前向
+                    q = sess.run(None, {"obs": obs[None], "mask": mask[None]})[0][0]
+                    tile_q = q[:34].astype(np.float64).copy()
+                    for aka_idx, tile_idx in AKA_TO_TILE.items():
+                        if mask[aka_idx]:
+                            tile_q[tile_idx] = max(tile_q[tile_idx], float(q[aka_idx]))
                     probs = np.zeros(34)
                     probs[legal] = softmax(tile_q[legal])
                     pending[seat] = {
                         "game_id": game["game_id"],
                         "kyoku_index": kyoku_index,
                         "seat": seat,
-                        "turn": disc_count[seat] + 1,
+                        "turn": turn,
                         "n_legal": int(legal.sum()),
                         "q": [round(float(v), 4) for v in tile_q],
                         "probs": [round(float(v), 6) for v in probs],
