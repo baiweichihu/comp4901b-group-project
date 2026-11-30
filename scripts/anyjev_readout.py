@@ -33,18 +33,10 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-INSTRUCTION = (
-    "You are playing Japanese riichi mahjong. "
-    "The current state is given as JSON. "
-    "Decide which tile to discard from your hand. "
-    "Answer with the option letter of that tile."
-)
-
-SCHEMA_NOTE = (
-    "Field notes: self = your seat (0-3); jikaze/bakaze = your seat wind / round wind; "
-    "tehai = your own hand tiles; melds/discards = public melds and discards of all four seats "
-    "(tiles null means a concealed kan whose tiles are hidden); dora_markers = dora indicator tiles; "
-    "reach = whether each seat has declared riichi; turn = how many tiles you have discarded so far."
+QUESTION = (
+    "Which tile do you discard? tehai is your own hand; melds and discards are the public melds "
+    "and discards of all four seats (tiles null means a concealed kan whose tiles are hidden); "
+    "dora_markers are dora indicator tiles; reach tells whether each seat has declared riichi."
 )
 
 
@@ -53,13 +45,16 @@ def tile_type(pai: str) -> str:
 
 
 def build_state(sample: dict) -> str:
-    """把样本的 input 字段渲染成 prompt 的状态部分（结构化 JSON，不另造一套说法）。"""
-    state_json = json.dumps(sample["input"], ensure_ascii=False, separators=(",", ":"))
-    return f"{INSTRUCTION}\n\n{SCHEMA_NOTE}\n\nState:\n{state_json}"
+    """状态部分就是结构化 JSON（已定口径），不加自然语言改写。
+
+    AnyJev 自己会补 "State:" / "Question:" / "Options: A. xxx ... / Answer with the letter only."，
+    所以这里只放 JSON 本身。
+    """
+    return json.dumps(sample["input"], ensure_ascii=False, separators=(",", ":"))
 
 
 def build_question_text(sample: dict) -> str:
-    return "Which tile do you discard? Options are labeled A, B, C, ... in the given order."
+    return QUESTION
 
 
 # ---------------- 后端 ----------------
@@ -81,7 +76,7 @@ class MockReadout:
 class AnyJevReadout:
     """真后端：需要 pip install "anyjev[hf]" 与一块 GPU（本机没有）。"""
 
-    def __init__(self, model: str, level: str = "L0", engine: str = "transformers"):
+    def __init__(self, model: str, level: str = "L0", engine: str = "transformers", dtype: str = "float16"):
         try:
             from anyjev import Decider, Question
         except ImportError:  # pragma: no cover
@@ -93,7 +88,8 @@ class AnyJevReadout:
 
         from anyjev.backends.hf import HFBackend
 
-        self.decider = Decider(HFBackend(model), level=level)
+        # AnyJev 的 HFBackend 默认 bf16（Turing 架构不支持），这里显式指定
+        self.decider = Decider(HFBackend(model, dtype=dtype), level=level)
         # AnyJev 是 pre-alpha，签名可能变；等级不对就直接停，别拿错等级的数字当结果
         if getattr(self.decider, "level", level) != level:
             sys.exit(
@@ -128,6 +124,8 @@ def main() -> None:
     parser.add_argument("--backend", choices=["mock", "anyjev"], default="mock")
     parser.add_argument("--model", default="Qwen/Qwen3-4B")
     parser.add_argument("--level", default="L0", choices=["raw", "L0"])
+    parser.add_argument("--dtype", default="float16", choices=["float16", "bfloat16", "float32"],
+                        help="2080 Ti 等 Turing 卡只能用 float16")
     parser.add_argument("--out", default="", help="结果写到哪里（JSONL，可选）")
     parser.add_argument("--topk", default="1,3,5", help="要报告哪几个 top-k")
     parser.add_argument("--dump-prompt", action="store_true", help="只打印渲染出的状态与选项，不跑模型")
@@ -151,7 +149,7 @@ def main() -> None:
     if args.backend == "mock":
         readout = MockReadout()
     else:
-        readout = AnyJevReadout(args.model, level=args.level)
+        readout = AnyJevReadout(args.model, level=args.level, dtype=args.dtype)
 
     topk = [int(x) for x in args.topk.split(",") if x.strip()]
 
