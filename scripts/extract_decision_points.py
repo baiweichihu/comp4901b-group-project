@@ -90,6 +90,7 @@ class KyokuState:
         self.rinshan = [False] * 4               # 本次打牌是否岭上
         self.just_melded = [False] * 4           # 本次打牌是否紧跟自家鸣牌
         self.pending_kan_dora = 0                # 已杠、但牌谱里还没出现对应 dora 事件的次数
+        self.disc_seq = [0, 0, 0, 0]             # 每家累计打出次数（不因鸣牌回退，用于和参照输出对齐）
 
 
 class Extractor:
@@ -192,6 +193,7 @@ class Extractor:
                     ok = False  # 重放与牌谱对不上，本局作废
                     break
                 state.discards[actor].append(pai)
+                state.disc_seq[actor] += 1
                 state.rinshan[actor] = False
                 state.just_melded[actor] = False
                 continue
@@ -292,6 +294,8 @@ class Extractor:
                     "n_legal": len(types_in_hand),
                     "hand_tiles": len(state.hands[actor]),
                     "kyoku_first": row.get("kyoku_first", 0),
+                    # 这一手是该家在本局的第几次打出（1 开始，不因鸣牌回退）
+                    "disc_seq": state.disc_seq[actor] + 1,
                 },
             }
         )
