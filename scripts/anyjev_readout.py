@@ -76,7 +76,14 @@ class MockReadout:
 class AnyJevReadout:
     """真后端：需要 pip install "anyjev[hf]" 与一块 GPU（本机没有）。"""
 
-    def __init__(self, model: str, level: str = "L0", engine: str = "transformers", dtype: str = "float16"):
+    def __init__(
+        self,
+        model: str,
+        level: str = "L0",
+        engine: str = "transformers",
+        dtype: str = "float16",
+        prior: str = "content_free",
+    ):
         try:
             from anyjev import Decider, Question
         except ImportError:  # pragma: no cover
@@ -89,7 +96,8 @@ class AnyJevReadout:
         from anyjev.backends.hf import HFBackend
 
         # AnyJev 的 HFBackend 默认 bf16（Turing 架构不支持），这里显式指定
-        self.decider = Decider(HFBackend(model, dtype=dtype), level=level)
+        # prior：用固定探针估标签先验（content_free），不用 batch —— batch 先验依赖批量大小
+        self.decider = Decider(HFBackend(model, dtype=dtype), level=level, prior=prior)
         # AnyJev 是 pre-alpha，签名可能变；等级不对就直接停，别拿错等级的数字当结果
         if getattr(self.decider, "level", level) != level:
             sys.exit(
@@ -126,6 +134,8 @@ def main() -> None:
     parser.add_argument("--level", default="L0", choices=["raw", "L0"])
     parser.add_argument("--dtype", default="float16", choices=["float16", "bfloat16", "float32"],
                         help="2080 Ti 等 Turing 卡只能用 float16")
+    parser.add_argument("--prior", default="content_free", choices=["content_free", "batch", "none"],
+                        help="标签先验的口径；batch 依赖批量大小，故默认 content_free")
     parser.add_argument("--out", default="", help="结果写到哪里（JSONL，可选）")
     parser.add_argument("--topk", default="1,3,5", help="要报告哪几个 top-k")
     parser.add_argument("--dump-prompt", action="store_true", help="只打印渲染出的状态与选项，不跑模型")
@@ -149,7 +159,7 @@ def main() -> None:
     if args.backend == "mock":
         readout = MockReadout()
     else:
-        readout = AnyJevReadout(args.model, level=args.level, dtype=args.dtype)
+        readout = AnyJevReadout(args.model, level=args.level, dtype=args.dtype, prior=args.prior)
 
     topk = [int(x) for x in args.topk.split(",") if x.strip()]
 
