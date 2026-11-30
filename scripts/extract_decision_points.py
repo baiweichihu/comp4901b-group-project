@@ -28,6 +28,9 @@
   新宝牌指示牌已经可见。数据里 `dataset` / `tenhou_new` 把它记在打牌之后（摸→打→dora），
   这里在打牌处向后看一条事件补上，使四个 source 的语义一致。
 - **暗杠不算公开信息**：他家的暗杠只暴露「存在一个暗杠」，`tiles` 输出为 `null`；自家暗杠照常给出牌面。
+- **食替（喰い替え）禁止**：吃/碰/大明杠之后的下一张弃牌，不能打所鸣之牌（现物食替）；
+  两面吃还不能打「另一边」那张（筋食替，如 56s 吃 4s 禁 7s、吃 7s 禁 4s）。嵌张吃只有现物。
+  该限制只作用于鸣牌后的那一张，打出后解除。天凤、雀魂、世嘉 MJ 都采用这条规则。
 - 若打出的牌不在重放出的手牌里，判定该局重放有误：该局作废并计数，不静默出错。
 """
 
@@ -91,6 +94,8 @@ class KyokuState:
         self.just_melded = [False] * 4           # 本次打牌是否紧跟自家鸣牌
         self.pending_kan_dora = 0                # 已杠、但牌谱里还没出现对应 dora 事件的次数
         self.disc_seq = [0, 0, 0, 0]             # 每家累计打出次数（不因鸣牌回退，用于和参照输出对齐）
+        # 食替（喰い替え）禁止：鸣牌后本巡不能打的牌种。打出后清空。
+        self.forbidden = [set() for _ in range(4)]
 
 
 class Extractor:
@@ -106,6 +111,7 @@ class Extractor:
         self.dahai_total = 0
         self.no_legal = 0
         self.preview_dora = 0   # 靠向后看一条事件补进新宝牌的样本数
+        self.forbidden_label = 0  # 实际打出被食替禁止的牌（应为 0，出现即说明规则实现有误）
         self.by_n_legal = {}
         self._fh = None
 
@@ -168,8 +174,11 @@ class Extractor:
                 self.dahai_total += 1
 
                 # ---- 决策点判定 ----
-                types_in_hand = {tile_type(x) for x in hand}
+                # 扣掉食替禁止的牌种：鸣牌后本巡不能打所鸣之牌、以及筋方向那张
+                types_in_hand = {tile_type(x) for x in hand} - state.forbidden[actor]
                 n_legal = len(types_in_hand)
+                if pai in hand and tile_type(pai) in state.forbidden[actor]:
+                    self.forbidden_label += 1
                 if n_legal > 1 and pai in hand:
                     # 杠已成立、但牌谱把新宝牌记在这张打牌之后：按规则视为此刻已公开
                     preview = []
@@ -194,6 +203,7 @@ class Extractor:
                     break
                 state.discards[actor].append(pai)
                 state.disc_seq[actor] += 1
+                state.forbidden[actor].clear()   # 食替限制只作用于鸣牌后的那一张
                 state.rinshan[actor] = False
                 state.just_melded[actor] = False
                 continue
@@ -206,6 +216,16 @@ class Extractor:
                 state.melds[actor].append(
                     {"type": t, "tiles": sort_tiles(list(ev["consumed"]) + [ev["pai"]]), "from": target}
                 )
+                # 食替（喰い替え）禁止：所鸣之牌不能打；两面吃还要禁「另一边」那张
+                called = TILE_INDEX[tile_type(ev["pai"])]
+                state.forbidden[actor].add(TILE_TYPES[called])
+                if t == "chi":
+                    cons = sorted(TILE_INDEX[tile_type(c)] for c in ev["consumed"])
+                    lo, hi = cons[0], cons[-1]
+                    if called < lo and hi % 9 < 8:      # 如 56s 吃 4s，禁 7s
+                        state.forbidden[actor].add(TILE_TYPES[hi + 1])
+                    elif called > hi and lo % 9 != 0:   # 如 56s 吃 7s，禁 4s
+                        state.forbidden[actor].add(TILE_TYPES[lo - 1])
                 # 被鸣走的那张牌从对方牌河移除
                 if state.discards[target] and state.discards[target][-1] == ev["pai"]:
                     state.discards[target].pop()
@@ -357,6 +377,8 @@ def run(args) -> None:
     print(f"扫描局数：{ex.games_seen}（成功重放 {ex.games_used}，作废 {ex.bad_games}）")
     print(f"打牌事件：{ex.dahai_total}（其中合法动作数 ≤ 1 的 {ex.no_legal} 个不计入）")
     print(f"样本数：{ex.samples}（其中 {ex.preview_dora} 个补入了记在打牌之后的杠宝牌）")
+    if ex.forbidden_label:
+        print(f"⚠️ 有 {ex.forbidden_label} 次实际打出了被食替禁止的牌，规则实现需复查")
     if ex.games_used:
         print(f"平均样本/局：{ex.samples / ex.games_used:.1f}")
     print(f"合法动作数分布：{dict(sorted(ex.by_n_legal.items()))}")
