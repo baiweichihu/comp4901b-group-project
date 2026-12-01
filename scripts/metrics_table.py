@@ -22,6 +22,7 @@
     python scripts/metrics_table.py
 """
 
+import argparse
 import json
 import math
 from pathlib import Path
@@ -170,9 +171,31 @@ def fmt(num: float, den: float) -> float:
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser(description="指标表")
+    ap.add_argument("--merged", default=str(MERGED))
+    ap.add_argument("--baseline", default=str(BASELINE))
+    ap.add_argument("--out-json", default=str(OUT_JSON))
+    ap.add_argument(
+        "--arm",
+        action="append",
+        default=[],
+        help="额外分布型臂：NAME=JSONL。文件必须与 merged 的行序一一对应"
+        "（`bench_arms.py` / `anyjev_readout.py` 的输出都满足）",
+    )
+    args = ap.parse_args()
+
+    extra = {}
+    for spec in args.arm:
+        name, _, path = spec.partition("=")
+        if not path:
+            raise SystemExit(f"--arm 要写成 NAME=PATH：{spec}")
+        rows = [json.loads(x) for x in Path(path).open(encoding="utf-8")]
+        extra[name] = rows
+        print(f"额外臂 {name}：{len(rows)} 行（{path}）")
+
     # B0 逐点结果，按主键索引
     base = {}
-    with BASELINE.open(encoding="utf-8") as fh:
+    with Path(args.baseline).open(encoding="utf-8") as fh:
         for line in fh:
             r = json.loads(line)
             base[(r["game_id"], r["kyoku_index"], r["seat"], r["disc_seq"])] = r
@@ -182,13 +205,16 @@ def main() -> None:
         "raw": Arm("Qwen raw", "dist"),
         "l0none": Arm("Qwen L0（不除先验）", "dist"),
     }
+    for name in extra:
+        arms[name] = Arm(name, "dist")
+    dist_names = ["l0none", "raw"] + list(extra)
     rnd = {"n": 0, "top": {k: 0.0 for k in KS}, "rr": 0.0, "by_bucket": {}}
     human = Arm("人类实际弃牌", "point")   # 参照自己，用于给刻度（只有 top-1 = 100%）
 
     n_points = 0
     skipped_riichi = skipped_nomortal = 0
-    with MERGED.open(encoding="utf-8") as fh:
-        for line in fh:
+    with Path(args.merged).open(encoding="utf-8") as fh:
+        for idx, line in enumerate(fh):
             rec = json.loads(line)
             if rec["self_riichi"]:
                 skipped_riichi += 1
@@ -213,8 +239,12 @@ def main() -> None:
 
             add_point(arms["b0"], legal, b0order, mortal_top, label, mortal_dist, None)
 
-            for name in ("raw", "l0none"):
-                dist = normalized(legal, rec["qwen"][name])
+            for name in dist_names:
+                if name in extra:
+                    raw_dist = extra[name][idx]["distribution"]
+                else:
+                    raw_dist = rec["qwen"][name]
+                dist = normalized(legal, raw_dist)
                 add_point(
                     arms[name], legal, prob_order(legal, dist), mortal_top, label, mortal_dist, dist
                 )
@@ -242,7 +272,7 @@ def main() -> None:
     print("| 臂 | top-1 | top-3 | top-5 | MRR | JSD(bit) |")
     print("|---|---|---|---|---|---|")
     rows_json = {}
-    for name in ("b0", "raw", "l0none"):
+    for name in ["b0"] + dist_names:
         a = arms[name]
         jsd = f"{a.jsd_sum / len(a.jsd_vals):.4f}" if a.jsd_vals else "—"
         print(
@@ -270,7 +300,7 @@ def main() -> None:
     print("\n### 参照 = 人类实际弃牌\n")
     print("| 臂 | top-1 | top-3 | top-5 | MRR |")
     print("|---|---|---|---|---|")
-    for name in ("b0", "raw", "l0none"):
+    for name in ["b0"] + dist_names:
         a = arms[name]
         print(
             f"| {a.name} | {100 * fmt(a.hits['label_top1'], a.n):.2f}% "
@@ -322,7 +352,7 @@ def main() -> None:
         }
 
     # JSD 的分布形态比均值更能说明问题，附带中位数与四分位
-    for name in ("raw", "l0none"):
+    for name in dist_names:
         v = sorted(arms[name].jsd_vals)
         if not v:
             continue
@@ -344,8 +374,10 @@ def main() -> None:
         },
         "by_n_legal": layer_json,
     }
-    OUT_JSON.write_text(json.dumps(out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"\n写出：{OUT_JSON}")
+    Path(args.out_json).write_text(
+        json.dumps(out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    print(f"\n写出：{args.out_json}")
 
 
 if __name__ == "__main__":
