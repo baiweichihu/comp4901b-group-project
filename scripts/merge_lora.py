@@ -7,7 +7,8 @@
 评测侧完全复用既有管线（`bench_arms.py`），数字与 22.82% 那批同口径。
 这也符合 `docs/model-and-training.md` U6 的说法：训练侧可以是低精度，**评测侧一律 fp16**。
 
-默认在 CPU 上合并，避免和显存抢（底模 fp16 约 8 GB，卡上只剩 3 GB 余量）。
+**默认在 GPU 上合并**（`--device auto`）：合并要临时容纳两份 fp16 权重，集群计算节点只有 7 GB 内存，
+CPU 合并会因换页慢十倍以上（实测 73 分钟 vs GPU 约 10 分钟）。没有 CUDA 时自动退回 CPU。
 
 用法（集群）：
     env HF_HOME=/homes/lliel/hf /homes/lliel/jev/bin/python scripts/merge_lora.py \
@@ -24,7 +25,7 @@ def main() -> None:
     ap.add_argument("--base", default="Qwen/Qwen3-4B")
     ap.add_argument("--adapter", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--device", default="cpu", choices=["cpu", "cuda"])
+    ap.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda"])
     args = ap.parse_args()
 
     try:
@@ -34,15 +35,20 @@ def main() -> None:
     except ImportError as exc:
         sys.exit(f"缺依赖：{exc}")
 
+    if args.device == "auto":
+        args.device = "cuda" if torch.cuda.is_available() else "cpu"
+
     print(f"加载底模 {args.base}（fp16，{args.device}）……")
     base = AutoModelForCausalLM.from_pretrained(
         args.base, torch_dtype=torch.float16, local_files_only=True
     )
+    if args.device == "cuda":
+        # 必须先在 GPU 上安顿好再合并：merge 会临时多出一份同尺寸权重，
+        # 集群节点只有 7 GB 内存，CPU 合并会因换页慢几十倍（实测 73 分钟）
+        base = base.to("cuda")
     print(f"挂载 adapter {args.adapter} ……")
     model = PeftModel.from_pretrained(base, args.adapter)
     model = model.merge_and_unload()
-    if args.device == "cuda":
-        model = model.to("cuda")
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
