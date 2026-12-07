@@ -1,6 +1,6 @@
 # ROADMAP —— 从 Proposal 到最终报告的实施步骤
 
-**最后更新：** 2026-10-09  
+**最后更新：** 2026-11-25  
 **本文用途：** 讨论分工用的**步骤总表**。只列"要做什么、产出什么、依赖什么、卡在哪"，**不写决策依据**（依据见各明细文档），**也不指派负责人**。  
 **上位文档：** `DESIGN.md`；当前阶段的逐条待办见 `TODO.md`。
 
@@ -15,10 +15,11 @@
 - §3 是横切事项；
 - "卡在哪"一列指向具体的未决策项或未做实测；**有卡点不等于该块不能开工**。
 
-**进度（2026-10-09）**
+**进度（2026-11-25）**
 
+- **截止日期：** 全部合并为 **2026-12-20**，旧的分阶段日期（含 10-29 里程碑）作废。
 - **A（Proposal）已定稿、已编译、已提交**（`submit/proposal/proposal.tex` / `proposal.pdf`：2 页、7 个固定标题、14 条引用；2026-10-09 交到课程平台）；
-- 其余六个大块（B–G）均未完成；
+- 其余六个大块（B–G）均未完成，仓库里还没有实现代码；
 - B（环境与依赖准备）与 C（数据预处理）互不依赖，可并行；
 - D 内部的两条支线（AnyJev 读取层 / Mortal 与 akochan 参照输出）互不依赖，也可并行。
 
@@ -44,19 +45,19 @@
 
 **目标：** 把已定方案写成课程要求的 1–2 页英文 proposal。
 
-**状态（2026-10-09）：已完成。** `submit/proposal/proposal.tex` / `proposal.pdf` 按 7 个固定标题成稿（2 页、14 条引用），完成两轮自检（`TODO.md` #17），并**已提交到课程平台**（`TODO.md` #18 结案）。
+**状态（2026-10-09）：已完成。** `submit/proposal/proposal.tex` / `proposal.pdf` 按 7 个固定标题成稿（2 页、14 条引用），完成两轮自检，并**已提交到课程平台**。
 
-**要做的事**（留档，供里程碑报告复用写作素材）
+**要做的事**（留档，供最终报告复用写作素材）
 
 - 按 `Proposal-Requirements.md` §3 的 7 个固定标题组织内容；
-- `Work plan` 一节需要"who owns each part"（已定，`TODO.md` #15）；
+- `Work plan` 一节需要"who owns each part"（已定，见 `submit/proposal/proposal.tex` §7）；
 - `Related work` 的素材取自 `knowledge/`（本机目录）与 `evaluation.md` §4.1；
 - `Resources and risks` 需给算力的量级说法（已在 §6 给出）；
 - 写完对照 Minimum technical expectations 自检（`Proposal-Requirements.md` §5）。
 
 **产出物：** `submit/` 下的英文 proposal（交付源为 `proposal.tex`）。
 
-**出口判据：** 提交完成（`TODO.md` #18）。✅
+**出口判据：** 提交完成。✅
 
 **卡在哪：** 无。
 
@@ -68,7 +69,7 @@
 
 **要做的事**
 
-- 在目标环境（Colab 为主）上安装 AnyJev，拉取 Qwen3-4B 与备选 Qwen3.5-0.8B；
+- 在目标环境（优先院校集群，次选 Colab）上安装 AnyJev，拉取 Qwen3-4B 与备选 Qwen3.5-0.8B；
 - 拉取第三方 Mortal 权重（`mortal.onnx` / `grp.onnx` / `tenpai.onnx`），确认能推理；
 - 确认是否需要 `libriichi`（它同时是 HF 数据集的加载 / 校验工具，AGPL-3.0-or-later）；
 - 记录版本、安装步骤与踩坑。
@@ -105,7 +106,7 @@
 
 **要做的事**
 
-- **读取层（AnyJev）：** 把候选牌（≤ 14 种）构造成选项集，落在 26 项上限内；接入 `raw` 与 `L0` 两种模式；实测 `L0` 的开销与"同一 state 挂多个问题"是否共享一次 prefill（`TODO.md` #21）；注意 vLLM 后端只读 top-20 logprobs，超出的标签记 0；
+- **读取层（AnyJev）：** 把候选牌（≤ 14 种）构造成选项集，落在 26 项上限内；接入 `raw` 与 `L0` 两种模式；实测 `L0` 的开销与"同一 state 挂多个问题"是否共享一次 prefill；注意 vLLM 后端只读 top-20 logprobs，超出的标签记 0；
 - **候选集重评（`evaluation.md` D13）：** 读取层要支持"给定子集重问一次"——高置信子集缩小选项集后用同一模型再决策，产出偏好翻转所需的两次结果；
 - **参照输出：** 用 Mortal v3 onnx 批量推理，得到动作排序与 `π_τ`；akochan 只做 top-1 / top-k 的抽样交叉验证；解决"从牌谱开头把事件喂到当前决策点"的实现问题（`evaluation.md` U3）。
 
@@ -113,7 +114,7 @@
 
 **出口判据：** 给定一个决策点，各通路都能稳定产出结果（含子集重评的第二次决策），并给出单点耗时的实测值。
 
-**卡在哪：** `L0` 开销未实测（`TODO.md` #21）；mjai 事件的消费方式待实现验证（`evaluation.md` U3）。
+**卡在哪：** `L0` 开销未实测；mjai 事件的消费方式待实现验证（`evaluation.md` U3）。
 
 ---
 
@@ -184,19 +185,19 @@
 
 ### 3.2 环境
 
-- Windows + PowerShell；本机无 GPU，算力走 Colab（`model-and-training.md` D5）。
+- Windows + PowerShell；本机无 GPU，算力优先院校集群、次选 Colab（`model-and-training.md` D5）。
 - 工作文档用中文，提交产物用英文（`README.md`）。
 
 ### 3.3 算力与预算
 
-- Colab 免费版：单次会话上限 12 小时，资源不保证，限额不公布（`model-and-training.md` §3）。
+- 备选方案 Colab 免费版：单次会话上限 12 小时，资源不保证，限额不公布（`model-and-training.md` §3）。院校集群的可用性尚未核实。
 - 零样本臂用 `L0`，其单点推理成本是选项数的 K 倍，估算需按此计（`evaluation.md` D12）；候选集重评每条决策点再多一次前向（同文件 D13）。
 - **量级已给出**（2026-10-09，`submit/proposal/proposal.pdf` §6）：1000 局抽样 509 打牌/局 → 语料约 1.1×10⁹ 个打牌事件（粗上界），故全量零样本读出不可行。精确的决策点总数与单点开销仍待实测，它决定 F 的 test 规模与 E 的训练规模。
 
 ### 3.4 组内分工
 
 - 本文件不指派负责人，只提供可切分的工作单元与依赖关系。
-- **分工已定**（2026-10-09，`TODO.md` #15）：数据准备与推理/参照通路 = Linfeng Li；模型训练 = Haoyang Pan；评测 = Ka Wang Mui；proposal、环境与报告 = 三人共同。
+- **分工已定**（2026-10-09，`submit/proposal/proposal.tex` §7）：数据准备与推理/参照通路 = Linfeng Li；模型训练 = Haoyang Pan；评测 = Ka Wang Mui；proposal、环境与报告 = 三人共同。
 
 ---
 

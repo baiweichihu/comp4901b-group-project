@@ -28,6 +28,8 @@
 
 **2026-10-09 追加结案：** ①`data.md` U2（train 侧时间边界）——接受 train 含 2026 段，写进 limitations（记为 D7）；②`data.md` U6（dev 划分）——**从 train 切一小块**，规模与切法暂不明确（记为 D8）；③状态序列化编码定为**结构化 JSON**、字段集暂不挑选、不做多套编码对照（`TODO.md` #25）；④算力口径为 **Colab 为主**（同 `model-and-training.md` D5）；⑤Proposal 定稿（7 个固定标题、2 页），算力量级为其新增内容；⑥Proposal 与另一稿合并后定稿：保留 JSD 与打分头诊断臂、恢复 Evaluation practice 段、**新增"候选集重评"对照轴**（记为 `evaluation.md` **D13**）、引用按首现顺序重排为 14 条。
 
+**2026-11-25 追加：** ①算力口径改为**优先院校集群、次选 Colab**（`model-and-training.md` D5）；②**截止日期统一为 2026-12-20**，旧的分阶段日期（含 10-29 里程碑）作废；③`submit/proposal/` 已提交，不回改。
+
 | 事项 | 卡在哪 | 出处 |
 |---|---|---|
 | dev 划分的规模与切法 | **待定**（已定"要切"） | `data.md` U6 |
@@ -39,7 +41,7 @@
 | test 规模 | 算力未估 | `evaluation.md` U2 |
 | 参照输出的获取方式（含 v4.1 能否批量） | 字段已实测，消费方式待实现验证 | `evaluation.md` U3 |
 | 状态 schema 的字段集 | **暂不挑选**（编码已定为结构化 JSON） | `decision-scope.md` U7 |
-| 算力预算 | 量级已给出（`submit/proposal/proposal.tex` §6：~10⁹ 打牌事件、`L0` 每决策 K 次 prefill）；精确数仍影响 test 规模与 train 是否全量 | `TODO.md` #22 |
+| 算力预算 | 量级已给出（`submit/proposal/proposal.tex` §6：~10⁹ 打牌事件、`L0` 每决策 K 次 prefill）；精确数仍影响 test 规模与 train 是否全量 | `ROADMAP.md` §3.3 |
 
 ---
 
@@ -113,7 +115,7 @@
 | 方式（D3、D6） | SFT **暂定 LoRA**；**不做 FFT** |
 | 训练侧因子（D4） | 「聚类 / 不聚类」——两个模型作对照（方案 A：样本加权） |
 | 诊断臂（D8） | 做「打分头」（冻结 Base，只训一个小排序头） |
-| 算力（D5） | **Colab 为主**（免费版）；队员本机跑不了本项目的训练与推理 |
+| 算力（D5） | **优先院校集群，次选 Colab**（免费版）；队员本机跑不了本项目的训练与推理 |
 | 实现（D9、D7） | 训练循环自己写，不用现成框架；不自行处理序列长度 |
 
 **为什么必须本地跑开源权重：** 评测要读 next-token logprobs，闭源 API 不适用。
@@ -168,7 +170,7 @@
 |---|---|---|
 | B0 | 「牌效启发式 vs Mortal」已纳入标尺线，并作为 proposal 的成功门槛之一；随机弃牌基线仍属提案 | `docs/evaluation.md` D8 |
 | B1 | 已定：零样本臂用 `L0` | `docs/evaluation.md` D12 |
-| B2 序列化编码 | **已定（2026-10-09）：结构化 JSON**；字段集暂不挑选；不做多套编码的对照臂 | `docs/decision-scope.md` U7、`TODO.md` #25 |
+| B2 序列化编码 | **已定（2026-10-09）：结构化 JSON**；字段集暂不挑选；不做多套编码的对照臂 | `docs/decision-scope.md` U7、D10 |
 | B3 few-shot | **待定**（另有已知障碍：AnyJev 官方声明它不支持在 `state` 里塞指令或示例，因此 few-shot 怎么实现需要专门验证） | 未纳入任何明细文档 |
 | B4 工具增强 | **待定** | 未纳入任何明细文档 |
 | B5 打分头 | **做**，定位为**诊断臂**，不作主结果 | `docs/model-and-training.md` D8 |
