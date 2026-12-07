@@ -38,10 +38,15 @@ def sample_key(s: dict) -> tuple:
     return (s["game_id"], s["kyoku_index"], s["input"]["self"], s["meta"]["disc_seq"])
 
 
-def build_examples(samples, tokenizer, Question, build_prompt, render, answer_labels, max_len):
-    """把样本渲染成 (prompt_token_ids, 答案 token id)。"""
+def build_examples(samples, tokenizer, Question, build_prompt, render, answer_labels, max_len,
+                   weights=None):
+    """把样本渲染成 (prompt_token_ids, 答案 token id)。
+
+    weights：可选 {sample_key: 难度权重}。命中即写进 ex["w"]，未命中记 1.0。
+    """
     ex = []
     skipped = {"answer_not_single_token": 0, "label_not_in_legal": 0, "too_long": 0}
+    n_missed = 0
     for s in samples:
         q = Question.choice(QUESTION, s["legal"], name="discard")
         labels = answer_labels(q)
@@ -63,8 +68,47 @@ def build_examples(samples, tokenizer, Question, build_prompt, render, answer_la
         if len(ids) > max_len:
             skipped["too_long"] += 1
             continue
-        ex.append({"ids": ids, "ans": ans_ids[0]})
+        w = 1.0
+        if weights:
+            w = weights.get(sample_key(s))
+            if w is None:
+                n_missed += 1
+                w = 1.0
+        ex.append({"ids": ids, "ans": ans_ids[0], "w": w})
+    if weights and n_missed:
+        print(f"警告：{n_missed} 条样本没找到难度权重，按 1.0 处理")
     return ex, skipped
+
+
+def load_difficulty_weights(path: str, alpha: float) -> dict:
+    """从参照分布算每条样本的难度权重。
+
+    归一化熵越低（参照越确定）→ 权重越大；越模糊 → 权重越小。
+        w_raw = 1 + alpha * (1 - H / log2(n_legal))
+    再整体除以均值，使 mean(w) = 1，整体损失尺度不变（不改变 lr 的语义）。
+    键与 sample_key 一致：(game_id, kyoku_index, seat, turn)，其中 turn 即 meta.disc_seq。
+    """
+    raw = {}
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            r = json.loads(line)
+            probs = [p for p in r["probs"] if p > 0]
+            n = len(probs)
+            if n < 2:
+                continue
+            h = -sum(p * math.log2(p) for p in probs)
+            h_norm = min(1.0, h / math.log2(n))
+            raw[(r["game_id"], r["kyoku_index"], r["seat"], r.get("turn"))] = (
+                1.0 + alpha * (1.0 - h_norm)
+            )
+    if not raw:
+        sys.exit(f"参照文件里没有可用点：{path}")
+    mean = sum(raw.values()) / len(raw)
+    out = {k: v / mean for k, v in raw.items()}
+    vals = sorted(out.values())
+    print(f"难度权重：{len(out)} 点，alpha={alpha}，归一化后 "
+          f"min {vals[0]:.3f} / 中位 {vals[len(vals) // 2]:.3f} / max {vals[-1]:.3f}，均值 1.0")
+    return out
 
 
 def main() -> None:
@@ -85,6 +129,16 @@ def main() -> None:
     ap.add_argument("--log-every", type=int, default=20)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--no-checkpointing", action="store_true")
+    ap.add_argument(
+        "--weight-from",
+        default="",
+        help="参照 JSONL（mortal_reference.py 输出）。给了就按参照分布的熵给每条样本加权："
+             "参照越确定（熵越低）权重越大。不给则所有样本权重为 1（原行为）。",
+    )
+    ap.add_argument(
+        "--weight-alpha", type=float, default=1.0,
+        help="权重强度：w = 1 + alpha*(1 - 归一化熵)，再整体除以均值使 mean(w)=1（不改 lr 语义）",
+    )
     args = ap.parse_args()
 
     try:
@@ -125,8 +179,10 @@ def main() -> None:
     print(f"读入 {n_seen} 行，剔除 {n_excluded}，训练用 {len(samples)} 条")
 
     tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True)
+    weight_map = load_difficulty_weights(args.weight_from, args.weight_alpha) if args.weight_from else None
     examples, skipped = build_examples(
-        samples, tokenizer, Question, build_prompt, _render, answer_labels, args.max_len
+        samples, tokenizer, Question, build_prompt, _render, answer_labels, args.max_len,
+        weights=weight_map,
     )
     print(f"可用样本 {len(examples)}（跳过：{skipped}）")
     if not examples:
@@ -207,7 +263,14 @@ def main() -> None:
                 out = hf.model(input_ids=ids, attention_mask=attn)
                 h_last = out.last_hidden_state[torch.arange(len(chunk)), last]
                 logits = hf.lm_head(h_last).float()
-                loss = F.cross_entropy(logits, ans)
+                if weight_map:
+                    # 按样本数平均（不是除以 w.sum()）：batch=1 时 loss = w*ce，权重才真正生效。
+                    # w 的均值已归一化为 1，所以整体损失尺度与不加权时一致，lr 语义不变。
+                    w = torch.tensor([e["w"] for e in chunk], dtype=torch.float32).cuda()
+                    ce = F.cross_entropy(logits, ans, reduction="none")
+                    loss = (ce * w).sum() / len(chunk)
+                else:
+                    loss = F.cross_entropy(logits, ans)
                 scaler.scale(loss / args.grad_accum).backward()
                 group_loss += loss.item()
 
