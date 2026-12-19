@@ -14,7 +14,7 @@
 比较两者的 `summary.md`。
 
 用法（集群）：
-    env HF_HOME=... /homes/lliel/jev/bin/python scripts/eval_with_adapter.py \
+    python scripts/eval_with_adapter.py \
         --adapter runs/run-seed1 --data data/processed/dev-3000.jsonl --outdir runs/eval-seed1-mem
 """
 

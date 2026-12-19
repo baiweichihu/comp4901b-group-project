@@ -16,14 +16,14 @@
 训练数据应当是 dev-5000 剔掉 dev-3000 那些点。
 
 用法（集群）：
-    env HF_HOME=/homes/lliel/hf TMPDIR=/homes/lliel/tmp HF_HUB_DISABLE_XET=1 \
-      /homes/lliel/jev/bin/python scripts/train_lora.py \
+    python scripts/train_lora.py \
       --data data/processed/dev-3000.jsonl --limit 200 --epochs 1 \
       --batch 1 --grad-accum 8 --out-dir runs/smoke
 """
 
 import argparse
 import gzip
+import hashlib
 import json
 import math
 import sys
@@ -31,7 +31,8 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from anyjev_readout import QUESTION, build_state  # noqa: E402  单一来源
+from anyjev_readout import build_question_text, build_state  # noqa: E402
+from discard_facts import discard_facts  # noqa: E402
 
 
 def sample_key(s: dict) -> tuple:
@@ -39,7 +40,7 @@ def sample_key(s: dict) -> tuple:
 
 
 def build_examples(samples, tokenizer, Question, build_prompt, render, answer_labels, max_len,
-                   weights=None):
+                   weights=None, with_facts=False, match_inputs=False):
     """把样本渲染成 (prompt_token_ids, 答案 token id)。
 
     weights：可选 {sample_key: 难度权重}。命中即写进 ex["w"]，未命中记 1.0。
@@ -48,7 +49,7 @@ def build_examples(samples, tokenizer, Question, build_prompt, render, answer_la
     skipped = {"answer_not_single_token": 0, "label_not_in_legal": 0, "too_long": 0}
     n_missed = 0
     for s in samples:
-        q = Question.choice(QUESTION, s["legal"], name="discard")
+        q = Question.choice(build_question_text(s, with_facts), s["legal"], name="discard")
         labels = answer_labels(q)
         label = s["label"]
         label_type = label[:-1] if label.endswith("r") else label
@@ -60,12 +61,17 @@ def build_examples(samples, tokenizer, Question, build_prompt, render, answer_la
         if len(ans_ids) != 1:
             skipped["answer_not_single_token"] += 1
             continue
-        spec = build_prompt(
-            build_state(s), q, list(range(len(q.options))), labels=labels
-        )
-        prompt = render(tokenizer, spec.system, spec.user)
-        ids = tokenizer(prompt, add_special_tokens=False)["input_ids"]
-        if len(ids) > max_len:
+        facts = discard_facts(s) if with_facts or match_inputs else None
+
+        def prompt_ids(include_facts):
+            question = Question.choice(build_question_text(s, include_facts), s["legal"], name="discard")
+            state = build_state(s, facts if include_facts else None)
+            spec = build_prompt(state, question, list(range(len(labels))), labels=labels)
+            prompt = render(tokenizer, spec.system, spec.user)
+            return tokenizer(prompt, add_special_tokens=False)["input_ids"]
+
+        ids = prompt_ids(with_facts)
+        if len(ids) > max_len or (match_inputs and len(prompt_ids(not with_facts)) > max_len):
             skipped["too_long"] += 1
             continue
         w = 1.0
@@ -74,7 +80,10 @@ def build_examples(samples, tokenizer, Question, build_prompt, render, answer_la
             if w is None:
                 n_missed += 1
                 w = 1.0
-        ex.append({"ids": ids, "ans": ans_ids[0], "w": w})
+        example = {"ids": ids, "ans": ans_ids[0], "w": w}
+        if match_inputs:
+            example["key"] = sample_key(s)
+        ex.append(example)
     if weights and n_missed:
         print(f"警告：{n_missed} 条样本没找到难度权重，按 1.0 处理")
     return ex, skipped
@@ -121,6 +130,9 @@ def main() -> None:
     ap.add_argument("--grad-accum", type=int, default=8)
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--max-len", type=int, default=640)
+    ap.add_argument("--facts", action="store_true")
+    ap.add_argument("--match-inputs", action="store_true", help="Keep only rows fitting both prompt variants")
+    ap.add_argument("--init-adapter", help="Continue from saved LoRA weights with a fresh optimizer")
     ap.add_argument("--rank", type=int, default=8)
     ap.add_argument("--alpha", type=int, default=16)
     ap.add_argument("--dropout", type=float, default=0.05)
@@ -146,7 +158,7 @@ def main() -> None:
         import torch.nn.functional as F
         from anyjev import Question
         from anyjev.readout import _render, answer_labels, build_prompt
-        from peft import LoraConfig, get_peft_model
+        from peft import LoraConfig, PeftModel, get_peft_model
         from transformers import AutoModelForCausalLM, AutoTokenizer
     except ImportError as exc:
         sys.exit(f"缺依赖：{exc}")
@@ -182,11 +194,15 @@ def main() -> None:
     weight_map = load_difficulty_weights(args.weight_from, args.weight_alpha) if args.weight_from else None
     examples, skipped = build_examples(
         samples, tokenizer, Question, build_prompt, _render, answer_labels, args.max_len,
-        weights=weight_map,
+        weights=weight_map, with_facts=args.facts, match_inputs=args.match_inputs,
     )
     print(f"可用样本 {len(examples)}（跳过：{skipped}）")
     if not examples:
         sys.exit("没有可用样本")
+    sample_digest = hashlib.sha256()
+    if args.match_inputs:
+        for example in examples:
+            sample_digest.update((json.dumps(example["key"], separators=(",", ":")) + "\n").encode())
     lens = sorted(len(e["ids"]) for e in examples)
     print(f"prompt token 数：中位 {lens[len(lens) // 2]}  max {lens[-1]}")
 
@@ -201,16 +217,19 @@ def main() -> None:
         if hasattr(model, "enable_input_require_grads"):
             model.enable_input_require_grads()
 
-    lora_cfg = LoraConfig(
-        r=args.rank,
-        lora_alpha=args.alpha,
-        lora_dropout=args.dropout,
-        bias="none",
-        task_type="CAUSAL_LM",
-        target_modules=["q_proj", "k_proj", "v_proj", "o_proj",
-                        "gate_proj", "up_proj", "down_proj"],
-    )
-    model = get_peft_model(model, lora_cfg)
+    if args.init_adapter:
+        model = PeftModel.from_pretrained(model, args.init_adapter, is_trainable=True)
+    else:
+        lora_cfg = LoraConfig(
+            r=args.rank,
+            lora_alpha=args.alpha,
+            lora_dropout=args.dropout,
+            bias="none",
+            task_type="CAUSAL_LM",
+            target_modules=["q_proj", "k_proj", "v_proj", "o_proj",
+                            "gate_proj", "up_proj", "down_proj"],
+        )
+        model = get_peft_model(model, lora_cfg)
     model.to("cuda")
     trainable = [p for p in model.parameters() if p.requires_grad]
     n_train = sum(p.numel() for p in trainable)
@@ -301,6 +320,7 @@ def main() -> None:
             {
                 "args": vars(args),
                 "n_examples": len(examples),
+                "sample_key_sha256": sample_digest.hexdigest() if args.match_inputs else None,
                 "skipped": skipped,
                 "steps": step,
                 "seconds": el,

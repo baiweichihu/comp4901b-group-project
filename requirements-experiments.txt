@@ -1,0 +1,10 @@
+# Observed versions in the 2026 experiment environment; not a transitive lockfile.
+anyjev==0.3.0
+accelerate==1.15.0
+mahjong==2.3.0
+matplotlib>=3.8,<4
+numpy>=1.26,<3
+peft==0.17.1
+pyarrow>=18,<24
+transformers==4.57.1
+# Install a PyTorch build matching the local CUDA/CPU environment separately.

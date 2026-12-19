@@ -11,7 +11,7 @@
 CPU 合并会因换页慢十倍以上（实测 73 分钟 vs GPU 约 10 分钟）。没有 CUDA 时自动退回 CPU。
 
 用法（集群）：
-    env HF_HOME=/homes/lliel/hf /homes/lliel/jev/bin/python scripts/merge_lora.py \
+    python scripts/merge_lora.py \
         --adapter runs/run1 --out runs/run1-merged
 """
 
