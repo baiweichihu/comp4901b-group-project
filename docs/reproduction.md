@@ -16,7 +16,7 @@ The modified decision-point extractor snapshots mutable fields at event time; `s
 
 ## Environment
 
-The reported experiment environment used Python 3.11, PyTorch 2.8.0 (CUDA 12.8 build on the school node), AnyJev 0.3.0, Transformers 4.57.1, PEFT 0.17.1, Accelerate 1.15.0, and `mahjong` 2.3.0. These are observed experiment versions, not a complete lockfile or a guarantee of cross-platform reproducibility. A starter dependency list is in [`requirements-experiments.txt`](../requirements-experiments.txt); install a CUDA-compatible PyTorch build separately for your hardware.
+The experiment reports identify PyTorch 2.8.0 (CUDA 12.8 build on the school node), AnyJev 0.3.0, Transformers 4.57.1, PEFT 0.17.1, Accelerate 1.15.0, and `mahjong` 2.3.0; they do not identify the Python version. The `mahjong` 2.3.0 package requires Python 3.10 or newer. These are observed dependency versions, not a complete lockfile or a guarantee of cross-platform reproducibility. A starter dependency list is in [`requirements-experiments.txt`](../requirements-experiments.txt); install a CUDA-compatible PyTorch build separately for your hardware.
 
 Provide local paths explicitly. Keep downloaded datasets, generated samples, model caches, adapters, and outputs under `data/` or another ignored/private directory. The model identifier and adapter must be compatible with the upstream model's license and terms. The repository has no `LICENSE` file, so no open-source license is asserted for this project code; obtain project-owner agreement before assigning one.
 
