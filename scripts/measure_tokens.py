@@ -14,9 +14,8 @@
 必须在装了 anyjev + transformers 的环境里跑（集群），本机没有这些依赖。
 
 用法（集群）：
-    HF_HOME=/homes/lliel/hf TMPDIR=/homes/lliel/tmp HF_HUB_DISABLE_XET=1 \
-        /homes/lliel/jev/bin/python scripts/measure_tokens.py \
-        --data /homes/lliel/mahjong/data/processed/dev-3000.jsonl --limit 500
+    python scripts/measure_tokens.py \
+        --data data/processed/dev-3000.jsonl --limit 500
 """
 
 import argparse

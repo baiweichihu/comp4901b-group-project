@@ -10,7 +10,7 @@
 
 当前工作方向：把结构化场况（**统一编码为结构化 JSON**）喂给开源小模型（Base = Qwen3-4B），用 AnyJev 从 next-token logits 读出候选弃牌的概率分布；以 **Mortal 等模型作为参照策略**，比较零样本与经 FT 之后，模型在候选牌上的分布对它的**贴合度**。训练标签取自牌谱中的**人类实际弃牌**。另有一条稳健性对照：当读取层对多个候选给出相近概率时，**缩小到高置信子集、让同一模型再决策一次**，看首选动作是否翻转（`docs/evaluation.md` D13）。
 
-**当前阶段：** Proposal 已定稿并编译，且已于 **2026-10-09 提交到课程平台**（`submit/proposal/proposal.tex` / `proposal.pdf`：2 页、7 个固定标题、14 条引用）。尚无实现代码；下一步是环境与依赖准备、数据预处理（见 `docs/ROADMAP.md` 的 B、C 块）。**截止日期已统一为 2026-12-20**（所有部分同一个日期，旧的分阶段日期作废）。外部依赖（AnyJev、Mortal 权重、Tacit 权重、akochan 的可用性与许可）已基本核实，核实状态见 `docs/DESIGN.md` §8。  
+**当前阶段：** Proposal 已于 2026-10-09 提交；代码与实验已进入实现和评估阶段。复现入口、公开数据边界和结果摘要见 [`docs/reproduction.md`](docs/reproduction.md) 与 [`docs/public-results.md`](docs/public-results.md)。数据、派生牌谱和模型权重不随仓库发布。
 **文档入口：** 总体概览与已决策 / 未决策索引见 `docs/DESIGN.md`；各项决策的依据与影响见 `docs/` 下的对应明细文档（见下方目录树）；当前阶段的逐条进度见 `TODO.md`。
 
 ## 目录结构
@@ -31,7 +31,7 @@
 │   ├── model-and-training.md      # 明细：Base 模型与训练方式
 │   ├── evaluation.md              # 明细：评测标准、指标与分层
 │   └── Proposal-Requirements.md   # 课程 PDF 中与 Proposal 相关的要求摘录
-├── scripts/                       # 数据侧脚本：下载配方、parquet → JSONL、事件扫描
+├── scripts/                       # 数据处理、训练、基线与评测脚本
 ├── knowledge/                     # 外部知识库（仅本机，不入库）
 ├── data/                          # 下载的原始数据与派生产物（仅本机，不入库）
 ├── refs/                          # 课程原始材料（只读）

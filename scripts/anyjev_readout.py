@@ -44,16 +44,23 @@ def tile_type(pai: str) -> str:
     return pai[:-1] if pai.endswith("r") else pai
 
 
-def build_state(sample: dict) -> str:
+def build_state(sample: dict, facts=None) -> str:
     """状态部分就是结构化 JSON（已定口径），不加自然语言改写。
 
     AnyJev 自己会补 "State:" / "Question:" / "Options: A. xxx ... / Answer with the letter only."，
     所以这里只放 JSON 本身。
     """
-    return json.dumps(sample["input"], ensure_ascii=False, separators=(",", ":"))
+    state = sample["input"]
+    if facts is not None:
+        state = dict(state, discard_facts=facts)
+    return json.dumps(state, ensure_ascii=False, separators=(",", ":"))
 
 
-def build_question_text(sample: dict) -> str:
+def build_question_text(sample: dict, with_facts=False) -> str:
+    if with_facts:
+        from discard_facts import FACTS_QUESTION
+
+        return QUESTION + FACTS_QUESTION
     return QUESTION
 
 

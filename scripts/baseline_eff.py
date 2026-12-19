@@ -202,7 +202,7 @@ def visible_counts(sample: dict) -> list:
     return vis
 
 
-def evaluate(sample: dict, ref: dict) -> dict:
+def baseline_decision(sample: dict) -> dict:
     seat = sample["input"]["self"]
     tehai = sample["input"]["tehai"]
     melds = sample["input"]["melds"][seat]
@@ -264,9 +264,6 @@ def evaluate(sample: dict, ref: dict) -> dict:
         1 for c in cands if (c["s"], c["u"], c["k"]) == (top["s"], top["u"], top["k"])
     )
 
-    mortal = ref["probs"]
-    mortal_top = max(range(34), key=lambda i: mortal[i])
-
     return {
         "game_id": sample["game_id"],
         "kyoku_index": sample["kyoku_index"],
@@ -285,9 +282,16 @@ def evaluate(sample: dict, ref: dict) -> dict:
         "cands": [
             {"t": c["t"], "s": c["s"], "u": c["u"], "k": c["k"]} for c in cands
         ],
-        "mortal_top": TILE_TYPES[mortal_top],
-        "mortal_top_prob": round(float(mortal[mortal_top]), 6),
     }
+
+
+def evaluate(sample: dict, ref: dict) -> dict:
+    row = baseline_decision(sample)
+    mortal = ref["probs"]
+    mortal_top = max(range(34), key=lambda i: mortal[i])
+    row["mortal_top"] = TILE_TYPES[mortal_top]
+    row["mortal_top_prob"] = round(float(mortal[mortal_top]), 6)
+    return row
 
 
 # ---------- 装载与汇总 ----------

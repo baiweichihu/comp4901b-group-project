@@ -303,13 +303,15 @@ class Extractor:
                     "kyoku": state.kyoku,
                     "honba": state.honba,
                     "kyotaku": state.kyotaku,
-                    "scores": state.scores,
+                    "scores": state.scores.copy(),
                     "turn": len(state.discards[actor]) + 1,
                     "tehai": sort_tiles(state.hands[actor]),
                     "melds": melds_view,
-                    "discards": state.discards,
+                    # emit may buffer the row until the game ends. Snapshot all
+                    # four rivers before the current discard or a later call.
+                    "discards": [river.copy() for river in state.discards],
                     "dora_markers": state.dora_markers + extra_dora,
-                    "reach": state.reach,
+                    "reach": state.reach.copy(),
                     "rinshan": state.rinshan[actor],
                     "after_meld": state.just_melded[actor],
                 },
