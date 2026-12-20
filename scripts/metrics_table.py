@@ -25,6 +25,7 @@
 import argparse
 import json
 import math
+import random
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -115,6 +116,7 @@ class Arm:
         self.jsd_sum = 0.0
         self.jsd_vals = []
         self.by_bucket = {}
+        self.label_by_game = {}
 
     def bucket(self, b: str):
         return self.by_bucket.setdefault(
@@ -137,7 +139,7 @@ def bucket_name(n: int) -> str:
     return "14"
 
 
-def add_point(arm: Arm, legal, order, mortal_top, label, mortal_dist, arm_dist):
+def add_point(arm: Arm, game_id, legal, order, mortal_top, label, mortal_dist, arm_dist):
     arm.n += 1
     r_m = rank_of(order, mortal_top)
     r_l = rank_of(order, label)
@@ -156,6 +158,10 @@ def add_point(arm: Arm, legal, order, mortal_top, label, mortal_dist, arm_dist):
         arm.jsd_sum += d
         arm.jsd_vals.append(d)
 
+    game_stats = arm.label_by_game.setdefault(game_id, [0, 0])
+    game_stats[0] += int(r_l == 1)
+    game_stats[1] += 1
+
     b = arm.bucket(bucket_name(len(legal)))
     b["n"] += 1
     if r_m == 1:
@@ -170,6 +176,51 @@ def fmt(num: float, den: float) -> float:
     return num / den if den else float("nan")
 
 
+def percentile(values, p: float) -> float:
+    ordered = sorted(values)
+    if not ordered:
+        return float("nan")
+    position = (len(ordered) - 1) * p
+    lower = math.floor(position)
+    upper = math.ceil(position)
+    if lower == upper:
+        return ordered[lower]
+    weight = position - lower
+    return ordered[lower] * (1 - weight) + ordered[upper] * weight
+
+
+def bootstrap_label_ci(arm: Arm, rng: random.Random, resamples: int):
+    games = list(arm.label_by_game)
+    values = []
+    for _ in range(resamples):
+        correct = 0
+        points = 0
+        for _ in games:
+            game_correct, game_points = arm.label_by_game[rng.choice(games)]
+            correct += game_correct
+            points += game_points
+        values.append(correct / points if points else float("nan"))
+    return [percentile(values, 0.025), percentile(values, 0.975)]
+
+
+def bootstrap_delta_ci(model: Arm, baseline: Arm, rng: random.Random, resamples: int):
+    games = sorted(set(model.label_by_game) & set(baseline.label_by_game))
+    values = []
+    for _ in range(resamples):
+        delta = 0
+        points = 0
+        for _ in games:
+            game_id = rng.choice(games)
+            model_correct, model_points = model.label_by_game[game_id]
+            base_correct, base_points = baseline.label_by_game[game_id]
+            if model_points != base_points:
+                raise ValueError(f"不同臂的游戏点数不一致：{game_id}")
+            delta += model_correct - base_correct
+            points += model_points
+        values.append(delta / points if points else float("nan"))
+    return [percentile(values, 0.025), percentile(values, 0.975)]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="指标表")
     ap.add_argument("--merged", default=str(MERGED))
@@ -182,7 +233,11 @@ def main() -> None:
         help="额外分布型臂：NAME=JSONL。文件必须与 merged 的行序一一对应"
         "（`bench_arms.py` / `anyjev_readout.py` 的输出都满足）",
     )
+    ap.add_argument("--bootstrap-resamples", type=int, default=2000)
+    ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
+    if args.bootstrap_resamples <= 0:
+        ap.error("--bootstrap-resamples must be positive")
 
     extra = {}
     for spec in args.arm:
@@ -237,7 +292,7 @@ def main() -> None:
             b0order = b0_order(b0rec["cands"])
             assert b0order[0] == b0rec["b0"]["discard"], f"B0 排序重建不一致：{key}"
 
-            add_point(arms["b0"], legal, b0order, mortal_top, label, mortal_dist, None)
+            add_point(arms["b0"], rec["game_id"], legal, b0order, mortal_top, label, mortal_dist, None)
 
             for name in dist_names:
                 if name in extra:
@@ -246,7 +301,7 @@ def main() -> None:
                     raw_dist = rec["qwen"][name]
                 dist = normalized(legal, raw_dist)
                 add_point(
-                    arms[name], legal, prob_order(legal, dist), mortal_top, label, mortal_dist, dist
+                    arms[name], rec["game_id"], legal, prob_order(legal, dist), mortal_top, label, mortal_dist, dist
                 )
 
             # 随机基线的解析期望
@@ -362,6 +417,34 @@ def main() -> None:
             f"中位数 {q(0.5):.4f} p10 {q(0.10):.4f} p90 {q(0.90):.4f}"
         )
 
+    bootstrap = {}
+    rng = random.Random(args.seed)
+    for name in ["b0"] + dist_names:
+        arm = arms[name]
+        ci = bootstrap_label_ci(arm, rng, args.bootstrap_resamples)
+        bootstrap[name] = {
+            "games": len(arm.label_by_game),
+            "resamples": args.bootstrap_resamples,
+            "seed": args.seed,
+            "label_top1_ci95": ci,
+        }
+        if name != "b0":
+            bootstrap[name]["label_top1_delta_vs_b0_ci95"] = bootstrap_delta_ci(
+                arm, arms["b0"], rng, args.bootstrap_resamples
+            )
+
+    print("\n### 按对局聚类 bootstrap（人类 top-1）\n")
+    print("| 臂 | 95% CI | 相对 B0 的差值 95% CI |")
+    print("|---|---|---|")
+    for name in ["b0"] + dist_names:
+        entry = bootstrap[name]
+        delta = entry.get("label_top1_delta_vs_b0_ci95")
+        delta_text = "—" if delta is None else f"[{delta[0]:.4f}, {delta[1]:.4f}]"
+        print(
+            f"| {arms[name].name} | [{entry['label_top1_ci95'][0]:.4f}, "
+            f"{entry['label_top1_ci95'][1]:.4f}] | {delta_text} |"
+        )
+
     out = {
         "n_points": n_points,
         "excluded": {"self_riichi": skipped_riichi, "no_mortal_ref": skipped_nomortal},
@@ -373,6 +456,7 @@ def main() -> None:
             "mrr": fmt(rnd["rr"], rnd["n"]),
         },
         "by_n_legal": layer_json,
+        "game_cluster_bootstrap": bootstrap,
     }
     Path(args.out_json).write_text(
         json.dumps(out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

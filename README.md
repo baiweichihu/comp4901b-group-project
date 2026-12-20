@@ -10,7 +10,10 @@
 
 当前工作方向：把结构化场况（**统一编码为结构化 JSON**）喂给开源小模型（Base = Qwen3-4B），用 AnyJev 从 next-token logits 读出候选弃牌的概率分布；以 **Mortal 等模型作为参照策略**，比较零样本与经 FT 之后，模型在候选牌上的分布对它的**贴合度**。训练标签取自牌谱中的**人类实际弃牌**。另有一条稳健性对照：当读取层对多个候选给出相近概率时，**缩小到高置信子集、让同一模型再决策一次**，看首选动作是否翻转（`docs/evaluation.md` D13）。
 
-**当前阶段：** 数据管线、参照通路、训练与评估已全部跑完，结论与全部数字见 **`docs/findings.md`**。Proposal 已于 **2026-10-09 提交到课程平台**（`submit/proposal/proposal.tex` / `proposal.pdf`：2 页、7 个固定标题、14 条引用）。剩余工作只有最终报告与交接。**截止日期已统一为 2026-12-20**（所有部分同一个日期，旧的分阶段日期作废）。外部依赖（AnyJev、Mortal 权重、Tacit 权重、akochan 的可用性与许可）已基本核实，核实状态见 `docs/DESIGN.md` §8。  
+**当前阶段：** 数据管线、参照通路、训练与 **dev-3000 评估**已跑通，结论与现有数字见 **`docs/findings.md`**。完整 `tenhou_to_mjai` test 集尚未评估；先需要统计过滤后的决策点数并估算 AnyJev 成本。Proposal 已于 **2026-10-09 提交到课程平台**（`submit/proposal/proposal.tex` / `proposal.pdf`：2 页、7 个固定标题、14 条引用）。剩余工作包括最终报告、交接与 test 评估决策。**截止日期已统一为 2026-12-20**（所有部分同一个日期，旧的分阶段日期作废）。外部依赖（AnyJev、Mortal 权重、Tacit 权重、akochan 的可用性与许可）已基本核实，核实状态见 `docs/DESIGN.md` §8。
+
+首个 `tenhou_to_mjai` 分片的 300 局对照结果见 [评估记录](docs/EVALUATION-AUDIT.md)。
+
 **文档入口：** 总体概览与已决策 / 未决策索引见 `docs/DESIGN.md`；各项决策的依据与影响见 `docs/` 下的对应明细文档（见下方目录树）；当前阶段的逐条进度见 `TODO.md`。
 
 ## 目录结构
